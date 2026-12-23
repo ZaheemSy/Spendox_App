@@ -1,6 +1,7 @@
 import { Executor, query } from './database';
+import { currencySql } from './currency';
 import { uuid } from '../utils/id';
-import { nowISO } from '../utils/date';
+import { formatDateTime, nowISO } from '../utils/date';
 import { formatPlain } from '../utils/money';
 
 // ---------- Logs: what happened (added / edited / deleted), newest first ----------
@@ -43,9 +44,11 @@ export interface LogRow {
   detail: string | null;
   refId: string | null;
   refAt: string | null;
+  /** Of its book / wallet as it is now (kept from before if that was deleted); else the app's. */
+  currency: string;
 }
 
-export type NewLog = Omit<LogRow, 'id' | 'at' | 'oldAmount' | 'detail' | 'category' | 'note' | 'refAt' | 'type' | 'amount'> &
+export type NewLog = Omit<LogRow, 'id' | 'at' | 'currency' | 'oldAmount' | 'detail' | 'category' | 'note' | 'refAt' | 'type' | 'amount'> &
   Partial<Pick<LogRow, 'oldAmount' | 'detail' | 'category' | 'note' | 'refAt' | 'type' | 'amount'>>;
 
 export async function writeLog(tx: Executor, l: NewLog): Promise<void> {
@@ -147,6 +150,7 @@ export async function logEntryEdit(tx: Executor, before: EntrySnap, after: Entry
   diff('Category', catText(before), catText(after));
   diff('Person', before.pe_name, after.pe_name);
   diff('Firm', before.f_name, after.f_name);
+  if (before.at !== after.at) diff('Date', formatDateTime(before.at), formatDateTime(after.at));
   if ((before.note ?? '') !== (after.note ?? '')) changes.push('Note changed');
   const amountChanged = before.amount !== after.amount;
   if (!amountChanged && changes.length === 0) return;
@@ -180,6 +184,7 @@ const toLog = (r: any): LogRow => ({
   detail: r.detail ?? null,
   refId: r.ref_id ?? null,
   refAt: r.ref_at ?? null,
+  currency: r.code,
 });
 
 /** Newest first. At most 2000 lines. */
@@ -198,7 +203,7 @@ export async function listLogs(f: LogFilter = {}): Promise<LogRow[]> {
   else if (f.scope === 'dutch') where.push("place_kind = 'dutch'");
   else if (f.scope === 'main') where.push("(place_kind IS NULL OR place_kind NOT IN ('kank', 'dutch'))");
   const rows = await query(
-    `SELECT * FROM logs ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY at DESC, rowid DESC LIMIT 2000`,
+    `SELECT *, COALESCE(currency, ${currencySql('place_kind', 'place_id')}) AS code FROM logs ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY at DESC, rowid DESC LIMIT 2000`,
     params,
   );
   return rows.map(toLog);

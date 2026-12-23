@@ -66,7 +66,7 @@ export async function pinLabel(p: Pin): Promise<string | null> {
   const id = p.params?.id as string | undefined;
   switch (p.name) {
     case 'Tabs':
-      return p.params?.screen === 'Bank' ? 'Bank account' : p.params?.screen ?? 'Home';
+      return p.params?.screen === 'Bank' ? 'App Bank Account' : p.params?.screen ?? 'Home';
     case 'Book':
       return (await getBook(id!))?.name ?? null;
     case 'Petty':

@@ -62,7 +62,7 @@ export function Breakdown({
               <Text style={s.pct}>{total ? Math.round((r.total / total) * 100) : 0}%</Text>
             </Pressable>
             {expanded ? (
-              <CategoryEntries ledger={ledger} type={type} categoryId={r.categoryId} currency={currency} onOpen={onOpenEntry} />
+              <CategoryEntries ledger={ledger} type={type} categoryId={r.categoryId} onOpen={onOpenEntry} />
             ) : null}
           </View>
         );
@@ -75,20 +75,18 @@ function CategoryEntries({
   ledger,
   type,
   categoryId,
-  currency,
   onOpen,
 }: {
   ledger: LedgerRef;
   type: EntryType;
   categoryId: string | null;
-  currency: string;
   onOpen: (e: Entry) => void;
 }) {
   const items = useLiveQuery(() => listEntries(ledger, { type, categoryId }), [ledger.kind, ledger.id, type, categoryId]);
   return (
     <View style={s.sub}>
       {(items ?? []).map(e => (
-        <EntryRow key={e.id} e={e} currency={currency} onPress={() => onOpen(e)} />
+        <EntryRow key={e.id} e={e} onPress={() => onOpen(e)} />
       ))}
     </View>
   );

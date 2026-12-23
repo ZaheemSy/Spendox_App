@@ -2,6 +2,7 @@ import React, { useLayoutEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { ChartEntry, EntryType, listChartEntries } from '../db/repo';
+import { sumByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { ChartPath, filterPath, GroupBy, groupSlices, NONE, Slice, total } from '../charts/group';
 import { Chip, Empty, Loading, Screen } from '../components/ui';
@@ -10,7 +11,7 @@ import { EntryRow } from '../components/EntryRow';
 import { Icon } from '../components/Icon';
 import { SlidingTabs } from '../components/SlidingTabs';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney } from '../utils/money';
+import { currencySign, formatMoney } from '../utils/money';
 import { Period, PERIODS, periodLabel, periodRange } from '../utils/period';
 import type { RootScreenProps } from '../navigation/types';
 
@@ -21,6 +22,7 @@ import type { RootScreenProps } from '../navigation/types';
  *  3. one sub-category: its firms and people;
  *  4. one firm or person there: the entries.
  * Firms and people are two separate lists (an entry can have both), each adding up to the full amount.
+ * One currency at a time (pills when books / wallets use several): amounts are never converted or added across them.
  * Money is counted once: see listChartEntries.
  */
 export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
@@ -28,7 +30,7 @@ export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
   const type: EntryType = p.type ?? 'out';
   const period: Period = p.period ?? 'month';
   const path: ChartPath = { categoryId: p.categoryId, subcategoryId: p.subcategoryId, firmId: p.firmId, personId: p.personId };
-  const currency = useStore(s => s.currency);
+  const appCurrency = useStore(s => s.currency);
   const categories = useStore(s => s.categories);
   const subs = useStore(s => s.subcategories);
   const all = useLiveQuery(() => listChartEntries(type, periodRange(period)), [type, period]);
@@ -38,7 +40,9 @@ export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
   }, [navigation]);
 
   if (!all) return <Loading />;
-  const rows = filterPath(all, path);
+  const currencies = sumByCurrency(all, appCurrency, () => 0).map(c => c.currency);
+  const currency = p.currency && currencies.includes(p.currency) ? p.currency : currencies[0];
+  const rows = filterPath(all.filter(e => e.currency === currency), path);
   const sum = total(rows);
   const level = p.firmId || p.personId ? 4 : p.subcategoryId ? 3 : p.categoryId ? 2 : 1;
 
@@ -60,7 +64,7 @@ export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
     (x): x is string => x !== null,
   );
 
-  const go = (more: Partial<NonNullable<typeof route.params>>) => navigation.push('Charts', { ...p, type, period, ...more });
+  const go = (more: Partial<NonNullable<typeof route.params>>) => navigation.push('Charts', { ...p, type, period, currency, ...more });
 
   // What the donut shows at this level
   let donutBy: GroupBy = level === 1 ? 'category' : level === 2 ? 'subcategory' : 'firm';
@@ -93,6 +97,19 @@ export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
               <Chip key={x.k} label={x.label} selected={period === x.k} onPress={() => navigation.setParams({ period: x.k })} />
             ))}
           </ScrollView>
+          {currencies.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginBottom: 8 }}>
+              {currencies.map(c => (
+                <Chip
+                  key={c}
+                  label={`${currencySign(c)}  ${c}`}
+                  color={colors.bank}
+                  selected={currency === c}
+                  onPress={() => navigation.setParams({ currency: c })}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
         </>
       ) : (
         <View style={s.crumbs}>
@@ -131,7 +148,7 @@ export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
           </View>
           <View style={[s.list, { marginTop: 14 }]}>
             {rows.map(e => (
-              <EntryRow key={e.id} e={e} currency={currency} context={e.ledgerName} onPress={() => navigation.navigate('Entry', { id: e.id })} />
+              <EntryRow key={e.id} e={e} context={e.ledgerName} onPress={() => navigation.navigate('Entry', { id: e.id })} />
             ))}
           </View>
         </>

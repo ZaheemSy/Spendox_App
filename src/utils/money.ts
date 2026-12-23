@@ -44,6 +44,11 @@ export function formatMoney(minor: number, currency = 'AED'): string {
   return `${currencySign(currency)} ${formatPlain(minor)}`;
 }
 
+/** Amounts of several currencies on one line: "₹ 500.00  ·  $ 20.00". They are never added together. */
+export function formatMoneyList(list: { currency: string; amount: number }[]): string {
+  return list.map(x => formatMoney(x.amount, x.currency)).join('  ·  ');
+}
+
 /** For text shown outside the app's own fonts: the Dirham sign becomes "AED". */
 export function plainCurrency(s: string): string {
   return s.replace(/\u20C3/g, 'AED');

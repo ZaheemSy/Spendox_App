@@ -16,6 +16,7 @@ import { uuid } from '../utils/id';
 import { formatDate, nowISO, startOfDay } from '../utils/date';
 import { formatPlain } from '../utils/money';
 import { entrySnap, logEntry, logEntryEdit, writeLog } from './logs';
+import { CurrencyAmount, currencySql, CurrencyTotals, mainFirst, sumByCurrency } from './currency';
 
 // ---------- Types ----------
 
@@ -68,6 +69,8 @@ export interface Entry {
   personName: string | null;
   firmId: string | null;
   firmName: string | null;
+  /** Currency code of its book / wallet. */
+  currency: string;
 }
 
 export interface Subcategory {
@@ -92,6 +95,8 @@ export interface LedgerSummary {
 export interface Book {
   id: string;
   name: string;
+  /** Currency code of the book and its wallet. */
+  currency: string;
   createdAt: string;
   totalIn: number;
   totalOut: number;
@@ -108,11 +113,16 @@ export interface PettyWallet {
   name: string;
   bookId: string | null;
   bookName: string | null;
+  /** Currency code (a book's wallet: the book's). */
+  currency: string;
 }
 
 export interface Bank {
   id: string;
   name: string;
+  /** One total per currency of the books, the app's currency first. Never empty. */
+  balances: CurrencyAmount[];
+  /** The first of `balances`. */
   balance: number;
 }
 
@@ -127,6 +137,7 @@ export interface BankActivity {
   at: string;
   bookId: string | null;
   bookName: string | null;
+  currency: string;
   categoryName: string | null;
   categoryIcon: string | null;
   categoryColor: string | null;
@@ -179,6 +190,7 @@ export const toEntry = (r: any): Entry => ({
   personName: r.pe_name ?? null,
   firmId: r.firm_id ?? null,
   firmName: r.f_name ?? null,
+  currency: r.e_currency,
 });
 
 const toSubcategory = (r: any): Subcategory => ({
@@ -215,18 +227,23 @@ export async function getCurrency(): Promise<string> {
 
 // ---------- Bank ----------
 
+/** SQL: the currency of a row `b` of books. */
+const BOOK_CURRENCY = currencySql("'book'", 'b.id');
+
 /**
- * The bank is the total of all books: every book's cash in minus cash out. It has no money of its own
+ * The bank is the total of all books: every book's cash in minus cash out, one total per currency. It has no money of its own
  * (old deposits / withdrawals / opening balance in bank_txns are kept but no longer counted).
  */
 export async function getBank(id = MAIN_BANK_ID): Promise<Bank> {
   const acc = await one('SELECT * FROM bank_accounts WHERE id = ?', [id]);
-  const b = await one(
-    `SELECT ${signed('e.')} AS s FROM entries e JOIN books b ON b.id = e.ledger_id
-     WHERE e.ledger_kind = 'book' AND b.account_id = ?`,
+  const rows = await query(
+    `SELECT ${BOOK_CURRENCY} AS currency,
+       (SELECT ${signed('e.')} FROM entries e WHERE e.ledger_kind = 'book' AND e.ledger_id = b.id) AS s
+     FROM books b WHERE b.account_id = ?`,
     [id],
   );
-  return { id, name: acc?.name ?? 'Main account', balance: Number(b.s ?? 0) };
+  const balances = sumByCurrency(rows as { currency: string; s: number }[], await getCurrency(), r => Number(r.s));
+  return { id, name: acc?.name ?? 'Main account', balances, balance: balances[0].amount };
 }
 
 export async function renameBank(name: string): Promise<void> {
@@ -237,7 +254,7 @@ export async function renameBank(name: string): Promise<void> {
 export async function listBankActivity(limit = 300): Promise<BankActivity[]> {
   const rows = await query(
     `SELECT 'book' AS src, e.id, e.type, NULL AS kind, e.amount, e.note, e.at,
-            b.id AS book_id, b.name AS book_name, c.name AS c_name, c.icon AS c_icon, c.color AS c_color,
+            b.id AS book_id, b.name AS book_name, ${BOOK_CURRENCY} AS currency, c.name AS c_name, c.icon AS c_icon, c.color AS c_color,
             NULL AS petty_id, NULL AS petty_name
      FROM entries e JOIN books b ON b.id = e.ledger_id
      LEFT JOIN categories c ON c.id = e.category_id
@@ -255,6 +272,7 @@ export async function listBankActivity(limit = 300): Promise<BankActivity[]> {
     at: r.at,
     bookId: r.book_id ?? null,
     bookName: r.book_name ?? null,
+    currency: r.currency,
     categoryName: r.c_name ?? null,
     categoryIcon: r.c_icon ?? null,
     categoryColor: r.c_color ?? null,
@@ -267,7 +285,7 @@ export async function listBankActivity(limit = 300): Promise<BankActivity[]> {
 
 export async function listBooks(): Promise<Book[]> {
   const rows = await query(
-    `SELECT b.id, b.name, b.created_at,
+    `SELECT b.id, b.name, b.created_at, ${BOOK_CURRENCY} AS currency,
        (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ledger_kind = 'book' AND ledger_id = b.id AND type = 'in') AS t_in,
        (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ledger_kind = 'book' AND ledger_id = b.id AND type = 'out') AS t_out,
        (SELECT COUNT(*) FROM entries WHERE ledger_kind = 'book' AND ledger_id = b.id) AS cnt,
@@ -284,6 +302,7 @@ export async function listBooks(): Promise<Book[]> {
   return rows.map(r => ({
     id: r.id,
     name: r.name,
+    currency: r.currency,
     createdAt: r.created_at,
     totalIn: Number(r.t_in),
     totalOut: Number(r.t_out),
@@ -300,18 +319,62 @@ export async function getBook(id: string): Promise<Book | null> {
   return all.find(b => b.id === id) ?? null;
 }
 
-/** Every book gets its own Perse. */
-export async function createBook(name: string): Promise<string> {
+/** The currency saved on a book / independent wallet: a code, or null when it follows the app's currency. */
+export async function getOwnCurrency(ref: LedgerRef): Promise<string | null> {
+  const r = await one(`SELECT currency FROM ${ref.kind === 'book' ? 'books' : 'petty_wallets'} WHERE id = ?`, [ref.id]);
+  return r.currency ?? null;
+}
+
+/**
+ * Edits the name and (when given) currency of a book / independent wallet; one log line says what changed.
+ * Only the sign changes: amounts are never converted. currency: a code, null = the app's, undefined = leave it.
+ */
+async function editPlace(tx: Executor, ref: LedgerRef, name: string, currency: string | null | undefined) {
+  const table = ref.kind === 'book' ? 'books' : 'petty_wallets';
+  const read = async () =>
+    (await tx.execute(`SELECT name, ${currencySql(`'${ref.kind}'`, `${table}.id`)} AS code FROM ${table} WHERE id = ?`, [ref.id])).rows?.[0];
+  const old = await read();
+  if (!old) return;
+  await tx.execute(`UPDATE ${table} SET name = ? WHERE id = ?`, [name, ref.id]);
+  if (currency !== undefined) await tx.execute(`UPDATE ${table} SET currency = ? WHERE id = ?`, [currency, ref.id]);
+  const now = await read();
+  const changes = [
+    old.name !== name ? `Name: ${old.name} → ${name}` : null,
+    old.code !== now.code ? `Currency: ${old.code} → ${now.code}` : null,
+  ].filter(Boolean);
+  if (!changes.length) return;
+  await writeLog(tx, {
+    action: 'edited',
+    what: ref.kind === 'book' ? 'book' : 'perse',
+    placeKind: ref.kind,
+    placeId: ref.id,
+    placeName: name,
+    detail: changes.join('\n'),
+    refId: ref.id,
+  });
+}
+
+/** Before a book / wallet is deleted: its log lines keep the currency it had. */
+async function keepLogCurrency(tx: Executor, kind: LedgerKind, idsSql: string, id: string) {
+  await tx.execute(
+    `UPDATE logs SET currency = ${currencySql('place_kind', 'place_id')} WHERE place_kind = '${kind}' AND place_id IN (${idsSql})`,
+    [id],
+  );
+}
+
+/** Every book gets its own Perse. currency: a code, or null = the app's currency. */
+export async function createBook(name: string, currency: string | null = null): Promise<string> {
   const n = name.trim();
   if (!n) throw new Error('Give the book a name');
   const id = uuid();
   const now = nowISO();
   await transaction(async tx => {
-    await tx.execute('INSERT INTO books (id, name, account_id, archived, created_at) VALUES (?, ?, ?, 0, ?)', [
+    await tx.execute('INSERT INTO books (id, name, account_id, archived, created_at, currency) VALUES (?, ?, ?, 0, ?, ?)', [
       id,
       n,
       MAIN_BANK_ID,
       now,
+      currency,
     ]);
     await tx.execute('INSERT INTO petty_wallets (id, book_id, name, created_at) VALUES (?, ?, ?, ?)', [
       uuid(),
@@ -324,23 +387,11 @@ export async function createBook(name: string): Promise<string> {
   return id;
 }
 
-export async function renameBook(id: string, name: string): Promise<void> {
+export async function updateBook(id: string, name: string, currency?: string | null): Promise<void> {
   const n = name.trim();
   if (!n) throw new Error('Give the book a name');
   await transaction(async tx => {
-    const old = (await tx.execute('SELECT name FROM books WHERE id = ?', [id])).rows?.[0]?.name;
-    if (old != null && old !== n) {
-      await writeLog(tx, {
-        action: 'edited',
-        what: 'book',
-        placeKind: 'book',
-        placeId: id,
-        placeName: n,
-        detail: `Name: ${old} → ${n}`,
-        refId: id,
-      });
-    }
-    await tx.execute('UPDATE books SET name = ? WHERE id = ?', [n, id]);
+    await editPlace(tx, { kind: 'book', id }, n, currency);
     await tx.execute('UPDATE petty_wallets SET name = ? WHERE book_id = ?', [`${n} Wallet`, id]);
   });
 }
@@ -366,6 +417,8 @@ export async function deleteBook(id: string): Promise<void> {
         refId: id,
       });
     }
+    await keepLogCurrency(tx, 'petty', 'SELECT id FROM petty_wallets WHERE book_id = ?', id);
+    await keepLogCurrency(tx, 'book', '?', id);
     await tx.execute(
       "DELETE FROM entries WHERE ledger_kind = 'petty' AND ledger_id IN (SELECT id FROM petty_wallets WHERE book_id = ?)",
       [id],
@@ -380,11 +433,11 @@ export async function deleteBook(id: string): Promise<void> {
 
 export async function getPettyWallet(id: string): Promise<PettyWallet | null> {
   const r = await one(
-    'SELECT p.*, b.name AS book_name FROM petty_wallets p LEFT JOIN books b ON b.id = p.book_id WHERE p.id = ?',
+    `SELECT p.*, b.name AS book_name, ${currencySql("'petty'", 'p.id')} AS code FROM petty_wallets p LEFT JOIN books b ON b.id = p.book_id WHERE p.id = ?`,
     [id],
   );
   if (!r.id) return null;
-  return { id: r.id, name: r.name, bookId: r.book_id ?? null, bookName: r.book_name ?? null };
+  return { id: r.id, name: r.name, bookId: r.book_id ?? null, bookName: r.book_name ?? null, currency: r.code };
 }
 
 export interface PrivatePetty extends PettyWallet {
@@ -402,7 +455,7 @@ export interface PrivatePetty extends PettyWallet {
 /** Independent Perse wallets: not attached to any book. */
 export async function listPrivatePetties(): Promise<PrivatePetty[]> {
   const rows = await query(
-    `SELECT p.id, p.name,
+    `SELECT p.id, p.name, ${currencySql("'petty'", 'p.id')} AS currency,
        (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ledger_kind = 'petty' AND ledger_id = p.id AND type = 'in' AND ${NOT_RETURN}) AS t_in,
        (SELECT COALESCE(SUM(CASE type WHEN 'out' THEN amount ELSE -amount END), 0) FROM entries
          WHERE ledger_kind = 'petty' AND ledger_id = p.id
@@ -417,6 +470,7 @@ export async function listPrivatePetties(): Promise<PrivatePetty[]> {
     name: r.name,
     bookId: null,
     bookName: null,
+    currency: r.currency,
     totalIn: Number(r.t_in),
     totalOut: Number(r.t_out),
     removed: Number(r.t_removed),
@@ -431,35 +485,24 @@ export function byRecent<T extends { lastAt: string }>(list: T[]): T[] {
   return [...list].sort((a, b) => (a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0));
 }
 
-export async function createPrivatePetty(name: string): Promise<string> {
+export async function createPrivatePetty(name: string, currency: string | null = null): Promise<string> {
   const n = name.trim();
   if (!n) throw new Error('Give the wallet a name');
   const id = uuid();
   const now = nowISO();
   await transaction(async tx => {
-    await tx.execute('INSERT INTO petty_wallets (id, book_id, name, created_at) VALUES (?, NULL, ?, ?)', [id, n, now]);
+    await tx.execute('INSERT INTO petty_wallets (id, book_id, name, created_at, currency) VALUES (?, NULL, ?, ?, ?)', [id, n, now, currency]);
     await writeLog(tx, { action: 'added', what: 'perse', placeKind: 'petty', placeId: id, placeName: n, refId: id, refAt: now });
   });
   return id;
 }
 
-export async function renamePrivatePetty(id: string, name: string): Promise<void> {
+export async function updatePrivatePetty(id: string, name: string, currency?: string | null): Promise<void> {
   const n = name.trim();
   if (!n) throw new Error('Give the wallet a name');
   await transaction(async tx => {
-    const old = (await tx.execute('SELECT name FROM petty_wallets WHERE id = ? AND book_id IS NULL', [id])).rows?.[0]?.name;
-    if (old != null && old !== n) {
-      await writeLog(tx, {
-        action: 'edited',
-        what: 'perse',
-        placeKind: 'petty',
-        placeId: id,
-        placeName: n,
-        detail: `Name: ${old} → ${n}`,
-        refId: id,
-      });
-    }
-    await tx.execute('UPDATE petty_wallets SET name = ? WHERE id = ? AND book_id IS NULL', [n, id]);
+    const own = (await tx.execute('SELECT id FROM petty_wallets WHERE id = ? AND book_id IS NULL', [id])).rows?.[0];
+    if (own) await editPlace(tx, { kind: 'petty', id }, n, currency);
   });
 }
 
@@ -486,6 +529,7 @@ export async function deletePrivatePetty(id: string): Promise<void> {
         detail: `With its ${Number(p.n)} entr${Number(p.n) === 1 ? 'y' : 'ies'}`,
         refId: id,
       });
+      await keepLogCurrency(tx, 'petty', '?', id);
     }
     await tx.execute(
       "DELETE FROM bank_txns WHERE id IN (SELECT link_id FROM entries WHERE ledger_kind = 'petty' AND ledger_id = ? AND link_id IS NOT NULL)",
@@ -503,15 +547,16 @@ export interface LedgerInfo extends LedgerRef {
   /** For a book's Perse */
   bookId: string | null;
   bookName: string | null;
+  currency: string;
 }
 
 export async function getLedgerInfo(ref: LedgerRef): Promise<LedgerInfo | null> {
   if (ref.kind === 'book') {
-    const r = await one('SELECT * FROM books WHERE id = ?', [ref.id]);
-    return r.id ? { ...ref, name: r.name, bookId: r.id, bookName: r.name } : null;
+    const r = await one(`SELECT b.id, b.name, ${BOOK_CURRENCY} AS currency FROM books b WHERE b.id = ?`, [ref.id]);
+    return r.id ? { ...ref, name: r.name, bookId: r.id, bookName: r.name, currency: r.currency } : null;
   }
   const w = await getPettyWallet(ref.id);
-  return w ? { ...ref, name: w.name, bookId: w.bookId, bookName: w.bookName } : null;
+  return w ? { ...ref, name: w.name, bookId: w.bookId, bookName: w.bookName, currency: w.currency } : null;
 }
 
 /** Everything a quick entry can go to: each independent Perse, each book, each book's Perse. */
@@ -522,14 +567,15 @@ export async function listLedgers(): Promise<LedgerInfo[]> {
     name: p.name,
     bookId: null,
     bookName: null,
+    currency: p.currency,
   }));
   const rows = await query(
-    `SELECT b.id, b.name, p.id AS petty_id FROM books b LEFT JOIN petty_wallets p ON p.book_id = b.id
+    `SELECT b.id, b.name, p.id AS petty_id, ${BOOK_CURRENCY} AS currency FROM books b LEFT JOIN petty_wallets p ON p.book_id = b.id
      WHERE b.archived = 0 ORDER BY b.created_at`,
   );
   for (const r of rows) {
-    out.push({ kind: 'book', id: r.id, name: r.name, bookId: r.id, bookName: r.name });
-    if (r.petty_id) out.push({ kind: 'petty', id: r.petty_id, name: `${r.name} Wallet`, bookId: r.id, bookName: r.name });
+    out.push({ kind: 'book', id: r.id, name: r.name, bookId: r.id, bookName: r.name, currency: r.currency });
+    if (r.petty_id) out.push({ kind: 'petty', id: r.petty_id, name: `${r.name} Wallet`, bookId: r.id, bookName: r.name, currency: r.currency });
   }
   return out;
 }
@@ -716,7 +762,8 @@ export async function deleteSubcategory(id: string): Promise<void> {
 // ---------- Entries ----------
 
 export const ENTRY_COLUMNS = `e.*, c.name AS c_name, c.icon AS c_icon, c.color AS c_color,
-  sc.name AS sc_name, pe.name AS pe_name, f.name AS f_name`;
+  sc.name AS sc_name, pe.name AS pe_name, f.name AS f_name,
+  ${currencySql('e.ledger_kind', 'e.ledger_id')} AS e_currency`;
 export const ENTRY_JOINS = `
   LEFT JOIN categories c ON c.id = e.category_id
   LEFT JOIN subcategories sc ON sc.id = e.subcategory_id
@@ -833,7 +880,7 @@ export async function getEntry(id: string): Promise<Entry | null> {
   return rows[0] ? toEntry(rows[0]) : null;
 }
 
-/** Amount and note changes are mirrored to the linked row (book "Perse" line or bank withdrawal). */
+/** Amount and date changes are mirrored to the linked row (book "Perse" line or bank withdrawal). */
 export async function updateEntry(
   id: string,
   patch: {
@@ -843,6 +890,7 @@ export async function updateEntry(
     personId?: string | null;
     firmId?: string | null;
     note?: string | null;
+    at?: string;
   },
 ): Promise<void> {
   const e = await getEntry(id);
@@ -891,6 +939,10 @@ export async function updateEntry(
       sets.push('note = ?');
       params.push(patch.note?.trim() || null);
     }
+    if (patch.at !== undefined) {
+      sets.push('at = ?');
+      params.push(patch.at);
+    }
     params.push(id);
     await tx.execute(`UPDATE entries SET ${sets.join(', ')} WHERE id = ?`, params);
 
@@ -903,6 +955,9 @@ export async function updateEntry(
       ]);
     }
 
+    if (e.linkId && patch.at !== undefined) {
+      await tx.execute('UPDATE entries SET at = ?, updated_at = ? WHERE id = ?', [patch.at, now, e.linkId]);
+    }
     if (e.linkId && patch.amount !== undefined) {
       await tx.execute('UPDATE entries SET amount = ?, updated_at = ? WHERE id = ?', [patch.amount, now, e.linkId]);
       await tx.execute('UPDATE bank_txns SET amount = ? WHERE id = ?', [patch.amount, e.linkId]);
@@ -1147,8 +1202,8 @@ export interface DataSnapshot {
 const COLUMNS = {
   bank_accounts: ['id', 'name', 'created_at'],
   categories: ['id', 'name', 'icon', 'color', 'kind', 'is_default', 'is_system', 'hidden', 'sort_order', 'created_at'],
-  books: ['id', 'name', 'account_id', 'archived', 'created_at'],
-  petty_wallets: ['id', 'book_id', 'name', 'created_at'],
+  books: ['id', 'name', 'account_id', 'archived', 'created_at', 'currency'],
+  petty_wallets: ['id', 'book_id', 'name', 'created_at', 'currency'],
   bank_txns: ['id', 'account_id', 'type', 'kind', 'amount', 'note', 'at', 'link_id', 'created_at'],
   kank_people: ['id', 'name', 'phone', 'note', 'created_at', 'in_kanks'],
   kank_txns: ['id', 'person_id', 'kind', 'dir', 'amount', 'note', 'at', 'due_at', 'created_at', 'updated_at', 'extra_of'],
@@ -1189,6 +1244,7 @@ const COLUMNS = {
     'detail',
     'ref_id',
     'ref_at',
+    'currency',
   ],
   reminders: [
     'id',
@@ -1378,32 +1434,39 @@ export async function hasAnyData(): Promise<boolean> {
 
 // ---------- Dashboard (across all books and Perse) ----------
 
-/** Cash in / cash out of all books since `from` (Perse is excluded so funding is not counted twice). */
 export interface BookPeriod {
   id: string;
   name: string;
+  currency: string;
   totalIn: number;
   totalOut: number;
   count: number;
 }
 
-/** All books together between two times ([from, to)). */
-export async function booksTotals(from: string, to: string): Promise<{ totalIn: number; totalOut: number; count: number }> {
-  const r = await one(
-    `SELECT
+/**
+ * All books together from `from` (up to `to`, not included): one total per currency, the app's first; empty with no
+ * entries. Wallets are left out, so money given to one is not counted twice.
+ */
+export async function booksTotals(from: string, to?: string): Promise<CurrencyTotals[]> {
+  const rows = await query(
+    `SELECT ${currencySql('ledger_kind', 'ledger_id')} AS code,
        COALESCE(SUM(CASE WHEN type = 'in' THEN amount END), 0) AS t_in,
        COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0) AS t_out,
        COUNT(*) AS cnt
-     FROM entries WHERE ledger_kind = 'book' AND at >= ? AND at < ?`,
-    [from, to],
+     FROM entries WHERE ledger_kind = 'book' AND at >= ? ${to ? 'AND at < ?' : ''}
+     GROUP BY code`,
+    to ? [from, to] : [from],
   );
-  return { totalIn: Number(r.t_in ?? 0), totalOut: Number(r.t_out ?? 0), count: Number(r.cnt ?? 0) };
+  return mainFirst(
+    rows.map(r => ({ currency: r.code, totalIn: Number(r.t_in), totalOut: Number(r.t_out), count: Number(r.cnt) })),
+    await getCurrency(),
+  );
 }
 
 /** Each book that has entries between two times, with its totals there (biggest activity first). */
 export async function booksInPeriod(from: string, to: string): Promise<BookPeriod[]> {
   const rows = await query(
-    `SELECT b.id, b.name,
+    `SELECT b.id, b.name, ${BOOK_CURRENCY} AS currency,
        COALESCE(SUM(CASE WHEN e.type = 'in' THEN e.amount END), 0) AS t_in,
        COALESCE(SUM(CASE WHEN e.type = 'out' THEN e.amount END), 0) AS t_out,
        COUNT(*) AS cnt
@@ -1413,18 +1476,7 @@ export async function booksInPeriod(from: string, to: string): Promise<BookPerio
      ORDER BY (t_in + t_out) DESC, b.name`,
     [from, to],
   );
-  return rows.map(r => ({ id: r.id, name: r.name, totalIn: Number(r.t_in), totalOut: Number(r.t_out), count: Number(r.cnt) }));
-}
-
-export async function booksOverview(from?: string): Promise<{ totalIn: number; totalOut: number }> {
-  const r = await one(
-    `SELECT
-       COALESCE(SUM(CASE WHEN type = 'in' THEN amount END), 0) AS t_in,
-       COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0) AS t_out
-     FROM entries WHERE ledger_kind = 'book' ${from ? 'AND at >= ?' : ''}`,
-    from ? [from] : [],
-  );
-  return { totalIn: Number(r.t_in ?? 0), totalOut: Number(r.t_out ?? 0) };
+  return rows.map(r => ({ id: r.id, name: r.name, currency: r.currency, totalIn: Number(r.t_in), totalOut: Number(r.t_out), count: Number(r.cnt) }));
 }
 
 /**

@@ -14,7 +14,7 @@ import {
   listBooks,
   listEntries,
 } from '../db/repo';
-import { useLiveQuery, useStore } from '../store/useStore';
+import { useLiveQuery } from '../store/useStore';
 import { Button, Chip, Empty, Loading, SectionTitle } from '../components/ui';
 import { EntryRow } from '../components/EntryRow';
 import { Breakdown } from '../components/Breakdown';
@@ -46,7 +46,6 @@ export function LedgerView({
 }) {
   const nav = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
-  const currency = useStore(s => s.currency);
   const [view, setView] = useState<View_>('entries');
   const [filter, setFilter] = useState<Filter>('all');
   const key = [ledger.kind, ledger.id, month];
@@ -99,6 +98,7 @@ export function LedgerView({
     );
   }
 
+  const currency = info.currency;
   const isPetty = ledger.kind === 'petty';
   const openEntry = (e: Entry) => nav.navigate('Entry', { id: e.id });
   const add = (type: EntryType) =>
@@ -305,7 +305,6 @@ export function LedgerView({
                     <EntryRow
                       key={e.id}
                       e={e}
-                      currency={currency}
                       onPress={() => openEntry(e)}
                     />
                   ))}

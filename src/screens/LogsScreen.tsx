@@ -5,7 +5,7 @@ import { getBook, getEntry, getPettyWallet } from '../db/repo';
 import { getKankTxn } from '../db/kanks';
 import { getExpense, getGroup } from '../db/dutch';
 import { listLogs, LOG_WHAT_LABEL, LogRow, logSearchText } from '../db/logs';
-import { useLiveQuery, useStore } from '../store/useStore';
+import { useLiveQuery } from '../store/useStore';
 import { Chip, Empty, Loading, SearchBar } from '../components/ui';
 import { CalendarModal } from '../components/DateField';
 import { Icon } from '../components/Icon';
@@ -58,7 +58,6 @@ export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
   const kanks = !!route.params?.kanks;
   // Go Dutch page: Go Dutch only.
   const dutch = !!route.params?.dutch;
-  const currency = useStore(s => s.currency);
   const [from, setFrom] = useState<Date | null>(null);
   const [to, setTo] = useState<Date | null>(null);
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
@@ -155,7 +154,7 @@ export function LogsScreen({ navigation, route }: RootScreenProps<'Logs'>) {
             'head' in item ? (
               <Text style={s.day}>{item.head}</Text>
             ) : (
-              <LogLine log={item.log} currency={currency} onPress={() => open(item.log)} />
+              <LogLine log={item.log} onPress={() => open(item.log)} />
             )
           }
         />
@@ -237,7 +236,7 @@ function iconOf(l: LogRow): { name: string; color: string; soft: string } {
 
 const PLACE: Record<string, string> = { book: 'Book', petty: 'Wallet', bank: 'Bank', kank: 'Dues', dutch: 'Group' };
 
-function LogLine({ log: l, currency, onPress }: { log: LogRow; currency: string; onPress: () => void }) {
+function LogLine({ log: l, onPress }: { log: LogRow; onPress: () => void }) {
   const ic = iconOf(l);
   const act = ACTION[l.action];
   const deleted = l.action === 'deleted';
@@ -245,7 +244,7 @@ function LogLine({ log: l, currency, onPress }: { log: LogRow; currency: string;
   const place = l.what === 'book' || l.what === 'perse' ? null : l.placeName;
   const lines: string[] = [];
   if (l.oldAmount != null && l.amount != null) {
-    lines.push(`Amount: ${formatMoney(l.oldAmount, currency)} → ${formatMoney(l.amount, currency)}`);
+    lines.push(`Amount: ${formatMoney(l.oldAmount, l.currency)} → ${formatMoney(l.amount, l.currency)}`);
   }
   if (l.detail) lines.push(...l.detail.split('\n'));
   // The entry's own date, when it is not the day it was logged.
@@ -289,7 +288,7 @@ function LogLine({ log: l, currency, onPress }: { log: LogRow; currency: string;
             ]}
             numberOfLines={1}>
             {l.type === 'in' ? '+' : l.type === 'out' ? '−' : ''}
-            {formatMoney(l.amount, currency)}
+            {formatMoney(l.amount, l.currency)}
           </Text>
         ) : null}
         <View style={[s.tag, { backgroundColor: act.soft }]}>

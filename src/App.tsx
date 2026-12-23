@@ -18,7 +18,7 @@ import { INCOMING_FILE_EVENT, ZaimNative, zaimEvents } from './native/ZaimNative
 import { colors } from './theme';
 import type { RootStackParamList, TabParamList } from './navigation/types';
 import { TabBar } from './components/TabBar';
-import { HomeScreen } from './screens/HomeScreen';
+import { HOME_BANNER, HomeScreen } from './screens/HomeScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { CategoriesScreen } from './screens/CategoriesScreen';
 import { BackupScreen } from './screens/BackupScreen';
@@ -59,6 +59,7 @@ import { ReminderFormScreen } from './screens/ReminderFormScreen';
 import { syncReminderAlarms } from './reminders/alarms';
 import { AnimatedSplash } from './components/AnimatedSplash';
 import { HeaderClock } from './components/HeaderClock';
+import { HeaderCharts } from './components/HeaderCharts';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
@@ -109,13 +110,14 @@ function Tabs() {
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        options={{ headerTitle: () => <HeaderLogo />, headerRight: () => <HeaderClock /> }}
+        // uidba2: the clock is in the Home top card; the header has the Charts button instead
+        options={{ headerTitle: () => <HeaderLogo />, headerRight: HOME_BANNER === 'uidba2' ? () => <HeaderCharts /> : () => <HeaderClock /> }}
       />
       <Tab.Screen name="Managers" component={ManagersScreen} options={{ headerRight: () => <TabPin screen="Managers" /> }} />
       <Tab.Screen
         name="Bank"
         component={BankScreen}
-        options={{ title: 'Bank account', headerRight: () => <TabPin screen="Bank" /> }}
+        options={{ title: 'App Bank Account', headerRight: () => <TabPin screen="Bank" /> }}
       />
       <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>

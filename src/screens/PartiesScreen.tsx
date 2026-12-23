@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react
 import { Text } from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createParty, deleteParty, getParty, listParties, PARTY_LABEL, PartySummary, updateParty } from '../db/parties';
+import { sumByCurrency } from '../db/currency';
 import { listEntriesFor } from '../db/repo';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Button, Card, Chip, Empty, Field, Loading, Screen, SectionTitle } from '../components/ui';
@@ -50,19 +51,24 @@ export function PartiesScreen({ route, navigation }: RootScreenProps<'Parties'>)
   }, [navigation, L]);
 
   const term = q.trim().toLowerCase();
+  // "Most spent": the app's currency first, then each other one (amounts of different currencies are never compared).
+  const order = sumByCurrency((all ?? []).flatMap(p => p.totals), currency, () => 0).map(t => t.currency);
+  const spent = (p: PartySummary, code: string) => p.totals.find(t => t.currency === code)?.totalOut ?? 0;
+  const bySpent = (a: PartySummary, b: PartySummary) => order.map(c => spent(b, c) - spent(a, c)).find(d => d !== 0) ?? 0;
   const list = (all ?? [])
     // With a period or category picked, only the ones with entries in it.
     .filter(p => !filtered || p.count > 0)
     .filter(p => !term || p.name.toLowerCase().includes(term) || (p.phone ?? '').includes(term))
     .sort((a, b) =>
       sort === 'spent'
-        ? b.totalOut - a.totalOut || a.name.localeCompare(b.name)
+        ? bySpent(a, b) || a.name.localeCompare(b.name)
         : sort === 'recent'
         ? (b.lastAt ?? '').localeCompare(a.lastAt ?? '') || a.name.localeCompare(b.name)
         : a.name.localeCompare(b.name),
     );
-  const sumOut = list.reduce((n, p) => n + p.totalOut, 0);
-  const sumIn = list.reduce((n, p) => n + p.totalIn, 0);
+  const shownTotals = list.flatMap(p => p.totals);
+  const sumOut = sumByCurrency(shownTotals, currency, t => t.totalOut).filter(t => t.amount);
+  const sumIn = sumByCurrency(shownTotals, currency, t => t.totalIn).filter(t => t.amount);
   const periodLabel = PERIODS.find(x => x.k === period)!.label;
 
   return (
@@ -118,8 +124,22 @@ export function PartiesScreen({ route, navigation }: RootScreenProps<'Parties'>)
                 <Text style={s.totalLabel} numberOfLines={1}>
                   {list.length} {list.length === 1 ? L.one.toLowerCase() : L.many.toLowerCase()}  ·  {periodLabel}
                 </Text>
-                {sumOut || !sumIn ? <Text style={[s.totalAmount, { color: colors.cashOut }]}>{formatMoney(sumOut, currency)}</Text> : null}
-                {sumIn ? <Text style={[s.totalIn, { color: colors.cashIn }]}>In {formatMoney(sumIn, currency)}</Text> : null}
+                <View style={{ alignItems: 'flex-end' }}>
+                  {(sumOut.length || sumIn.length ? sumOut : [{ currency, amount: 0 }]).map(t => (
+                    <Text key={t.currency} style={[s.totalAmount, { color: colors.cashOut }]}>
+                      {formatMoney(t.amount, t.currency)}
+                    </Text>
+                  ))}
+                </View>
+                {sumIn.length ? (
+                  <View style={{ alignItems: 'flex-end' }}>
+                    {sumIn.map(t => (
+                      <Text key={t.currency} style={[s.totalIn, { color: colors.cashIn }]}>
+                        In {formatMoney(t.amount, t.currency)}
+                      </Text>
+                    ))}
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </>
@@ -144,7 +164,7 @@ export function PartiesScreen({ route, navigation }: RootScreenProps<'Parties'>)
         ) : null}
         <View style={list.length ? s.list : undefined}>
           {list.map(p => (
-            <Row key={p.id} p={p} currency={currency} onPress={() => navigation.navigate('Party', { kind, id: p.id })} />
+            <Row key={p.id} p={p} onPress={() => navigation.navigate('Party', { kind, id: p.id })} />
           ))}
         </View>
         <View style={{ height: 80 }} />
@@ -159,7 +179,7 @@ export function PartiesScreen({ route, navigation }: RootScreenProps<'Parties'>)
   );
 }
 
-function Row({ p, currency, onPress }: { p: PartySummary; currency: string; onPress: () => void }) {
+function Row({ p, onPress }: { p: PartySummary; onPress: () => void }) {
   const bits = [
     p.count ? `${p.count} entr${p.count === 1 ? 'y' : 'ies'}` : 'No entries yet',
     p.kankCount ? 'in Dues' : null,
@@ -176,7 +196,15 @@ function Row({ p, currency, onPress }: { p: PartySummary; currency: string; onPr
           {bits.join('  ·  ')}
         </Text>
       </View>
-      {p.totalOut ? <Text style={[s.amount, { color: colors.cashOut }]}>{formatMoney(p.totalOut, currency)}</Text> : null}
+      <View style={{ alignItems: 'flex-end' }}>
+        {p.totals
+          .filter(t => t.totalOut)
+          .map(t => (
+            <Text key={t.currency} style={[s.amount, { color: colors.cashOut }]}>
+              {formatMoney(t.totalOut, t.currency)}
+            </Text>
+          ))}
+      </View>
       <Icon name="chevron-right" size={18} color={colors.faint} />
     </Pressable>
   );
@@ -228,13 +256,15 @@ export function PartyScreen({ route, navigation }: RootScreenProps<'Party'>) {
         </View>
       </View>
 
-      <View style={s.stats}>
-        <Stat label="Cash out" value={formatMoney(p.totalOut, currency)} color={colors.cashOut} />
-        <View style={s.divider} />
-        <Stat label="Cash in" value={formatMoney(p.totalIn, currency)} color={colors.cashIn} />
-        <View style={s.divider} />
-        <Stat label="Entries" value={String(p.count)} color={colors.text} />
-      </View>
+      {(p.totals.length ? p.totals : [{ currency, totalIn: 0, totalOut: 0, count: 0 }]).map(t => (
+        <View key={t.currency} style={s.stats}>
+          <Stat label="Cash out" value={formatMoney(t.totalOut, t.currency)} color={colors.cashOut} />
+          <View style={s.divider} />
+          <Stat label="Cash in" value={formatMoney(t.totalIn, t.currency)} color={colors.cashIn} />
+          <View style={s.divider} />
+          <Stat label="Entries" value={String(t.count)} color={colors.text} />
+        </View>
+      ))}
 
       <Button
         title="Export report"
@@ -261,7 +291,7 @@ export function PartyScreen({ route, navigation }: RootScreenProps<'Party'>) {
       ) : (
         <View style={s.list}>
           {(entries ?? []).map(e => (
-            <EntryRow key={e.id} e={e} currency={currency} context={e.ledgerName} onPress={() => navigation.navigate('Entry', { id: e.id })} />
+            <EntryRow key={e.id} e={e} context={e.ledgerName} onPress={() => navigation.navigate('Entry', { id: e.id })} />
           ))}
         </View>
       )}

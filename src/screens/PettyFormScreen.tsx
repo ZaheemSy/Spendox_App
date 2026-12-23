@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { Text } from '../components/AppText';
-import { createPrivatePetty, deletePrivatePetty, getPettyWallet, renamePrivatePetty } from '../db/repo';
+import { createPrivatePetty, deletePrivatePetty, getOwnCurrency, getPettyWallet, updatePrivatePetty } from '../db/repo';
 import { dataChanged } from '../store/useStore';
 import { Button, Card, Field, Screen } from '../components/ui';
+import { CurrencyField } from '../components/CurrencyField';
 import { colors } from '../theme';
 import type { RootScreenProps } from '../navigation/types';
 
@@ -11,6 +12,8 @@ import type { RootScreenProps } from '../navigation/types';
 export function PettyFormScreen({ route, navigation }: RootScreenProps<'PettyForm'>) {
   const id = route.params?.id;
   const [name, setName] = useState('');
+  // null = same as the app; undefined while the saved one is loading (never saved)
+  const [currency, setCurrency] = useState<string | null | undefined>(id ? undefined : null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -19,18 +22,20 @@ export function PettyFormScreen({ route, navigation }: RootScreenProps<'PettyFor
   }, [navigation, id]);
 
   useEffect(() => {
-    if (id) getPettyWallet(id).then(w => w && setName(w.name));
+    if (!id) return;
+    getPettyWallet(id).then(w => w && setName(w.name));
+    getOwnCurrency({ kind: 'petty', id }).then(setCurrency);
   }, [id]);
 
   const save = async () => {
     setSaving(true);
     try {
       if (id) {
-        await renamePrivatePetty(id, name);
+        await updatePrivatePetty(id, name, currency);
         await dataChanged();
         navigation.goBack();
       } else {
-        const newId = await createPrivatePetty(name);
+        const newId = await createPrivatePetty(name, currency);
         await dataChanged();
         navigation.replace('Petty', { id: newId });
       }
@@ -75,6 +80,7 @@ export function PettyFormScreen({ route, navigation }: RootScreenProps<'PettyFor
           returnKeyType="done"
           onSubmitEditing={save}
         />
+        <CurrencyField title="Wallet currency" value={currency ?? null} onChange={setCurrency} />
         {!id ? (
           <Text style={{ color: colors.sub, marginBottom: 12, lineHeight: 19 }}>
             Not attached to any book. When you add cash in, you choose whether it is taken from the main account.

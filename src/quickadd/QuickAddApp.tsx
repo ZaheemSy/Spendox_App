@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text } from '../components/AppText';
 import { initDb } from '../db/database';
 import { useStore } from '../store/useStore';
@@ -44,39 +45,42 @@ export default function QuickAddApp(props: { amount?: string }) {
   };
 
   return (
-    <Pressable style={s.overlay} onPress={close}>
-      {/* Inner Pressable swallows taps so tapping the card doesn't close it */}
-      <Pressable style={s.card} onPress={() => {}}>
-        <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
-          <View style={s.header}>
-            <Text style={s.title}>Quick entry</Text>
-          </View>
-          {error ? (
-            <Text style={{ color: colors.danger }}>{error}</Text>
-          ) : !ready ? (
-            <ActivityIndicator color={colors.primary} style={{ marginVertical: 32 }} />
-          ) : !active ? (
-            <View style={s.saved}>
-              <Icon name="lock" size={40} color={colors.primary} />
-              <Text style={s.savedText}>Open Spendox and enter your activation code first.</Text>
+    // The category picker's sheet reads the safe area
+    <SafeAreaProvider>
+      <Pressable style={s.overlay} onPress={close}>
+        {/* Inner Pressable swallows taps so tapping the card doesn't close it */}
+        <Pressable style={s.card} onPress={() => {}}>
+          <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+            <View style={s.header}>
+              <Text style={s.title}>Quick entry</Text>
             </View>
-          ) : saved ? (
-            <View style={s.saved}>
-              <Icon name="circle-check" size={44} color={colors.primary} />
-              <Text style={s.savedText}>Saved</Text>
-            </View>
-          ) : (
-            <EntryForm
-              ledger={ledger ? { kind: ledger.kind, id: ledger.id } : undefined}
-              initialAmount={props.amount}
-              allowLedgerPick
-              onDone={onSaved}
-              onCancel={close}
-            />
-          )}
-        </ScrollView>
+            {error ? (
+              <Text style={{ color: colors.danger }}>{error}</Text>
+            ) : !ready ? (
+              <ActivityIndicator color={colors.primary} style={{ marginVertical: 32 }} />
+            ) : !active ? (
+              <View style={s.saved}>
+                <Icon name="lock" size={40} color={colors.primary} />
+                <Text style={s.savedText}>Open Spendox and enter your activation code first.</Text>
+              </View>
+            ) : saved ? (
+              <View style={s.saved}>
+                <Icon name="circle-check" size={44} color={colors.primary} />
+                <Text style={s.savedText}>Saved</Text>
+              </View>
+            ) : (
+              <EntryForm
+                ledger={ledger ? { kind: ledger.kind, id: ledger.id } : undefined}
+                initialAmount={props.amount}
+                allowLedgerPick
+                onDone={onSaved}
+                onCancel={close}
+              />
+            )}
+          </ScrollView>
+        </Pressable>
       </Pressable>
-    </Pressable>
+    </SafeAreaProvider>
   );
 }
 

@@ -16,13 +16,15 @@ import {
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { CategoryPicker, SubcategoryPicker } from './CategoryPicker';
 import { PartyPicker } from './PartyPicker';
+import { Favourites } from './Favourites';
 import { BookPicker } from './BookPicker';
+import { DateField, dayToISO, keepTime } from './DateField';
 import { Button, Chip } from './ui';
 import { Icon } from './Icon';
 import { SlidingTabs } from './SlidingTabs';
 import { colors, radius } from '../theme';
 import { formatMoney, parseAmount, toInputString, currencySign } from '../utils/money';
-import { formatDateTime } from '../utils/date';
+import { formatDateTime, startOfDay } from '../utils/date';
 import { PETTY_CATEGORY_ID } from '../db/database';
 
 /**
@@ -49,7 +51,7 @@ export function EntryForm({
   onDone: () => void;
   onCancel?: () => void;
 }) {
-  const currency = useStore(s => s.currency);
+  const appCurrency = useStore(s => s.currency);
   const [ledger, setLedger] = useState<LedgerRef | undefined>(initialLedger);
   const [type, setType] = useState<EntryType>(initialType ?? 'out');
   const [amount, setAmount] = useState(initialAmount ?? '');
@@ -58,6 +60,8 @@ export function EntryForm({
   const [subcategoryId, setSubcategoryId] = useState<string | null>(null);
   const [personId, setPersonId] = useState<string | null>(null);
   const [firmId, setFirmId] = useState<string | null>(null);
+  const [day, setDay] = useState<Date | null>(null); // null = not touched: now (new entry) / unchanged (edit)
+  const [newFirm, setNewFirm] = useState(0); // raised by Favourites > New firm: opens the firm list
   const [existing, setExisting] = useState<Entry | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +89,7 @@ export function EntryForm({
     () => (ledger ? getLedgerSummary(ledger) : Promise.resolve(null)),
     [ledger?.kind, ledger?.id],
   );
+  const currency = info?.currency ?? appCurrency; // of the book / wallet it goes to
   const isPetty = ledger?.kind === 'petty';
   const isSpend = isPetty && type === 'out';
   const isRemoval = isPetty && type === 'out' && !!existing?.source; // "Remove cash" (edited here, added in the pop-up)
@@ -138,6 +143,7 @@ export function EntryForm({
           subcategoryId,
           personId,
           firmId,
+          at: day && existing ? keepTime(day, existing.at) : undefined,
         });
       } else {
         await addEntry({
@@ -149,6 +155,7 @@ export function EntryForm({
           personId,
           firmId,
           note,
+          at: day ? dayToISO(day) : undefined,
           fromMain: asksSource ? !!info?.bookId : undefined,
         });
         if (allowLedgerPick) await setQuickLedger(ledger);
@@ -244,6 +251,10 @@ export function EntryForm({
         </Text>
       ) : null}
 
+      <View style={{ marginTop: 14 }}>
+        <DateField label="Date" value={day ?? (existing ? new Date(existing.at) : startOfDay())} onChange={setDay} accent={accent} />
+      </View>
+
       {asksSource && info?.bookId ? (
         <View style={s.info}>
           <Icon name="info" size={16} color={colors.warn} />
@@ -256,14 +267,31 @@ export function EntryForm({
           <Icon name="info" size={16} color={colors.warn} />
           <Text style={s.infoText}>
             {isBookPettyLine
-              ? 'This is money given to the wallet from this book. Changing the amount updates the wallet too; deleting removes both.'
-              : `${isRemoval ? 'Sent back to' : 'Taken from'} ${info?.bookName ?? 'the book'} ("Wallet" line there). Changing the amount updates the other side too; deleting removes both.`}
+              ? 'This is money given to the wallet from this book. Changing the amount or date updates the wallet too; deleting removes both.'
+              : `${isRemoval ? 'Sent back to' : 'Taken from'} ${info?.bookName ?? 'the book'} ("Wallet" line there). Changing the amount or date updates the other side too; deleting removes both.`}
           </Text>
         </View>
       ) : null}
 
       {!isBookPettyLine && !isAddCash ? (
         <View style={{ marginTop: 14 }}>
+          {!isEdit ? (
+            <Favourites
+              type={type}
+              value={{ categoryId, subcategoryId, firmId }}
+              onPick={p => {
+                setCategoryId(p?.categoryId ?? null);
+                setSubcategoryId(p?.subcategoryId ?? null);
+                setFirmId(p?.firmId ?? null);
+              }}
+              onNewFirm={p => {
+                setCategoryId(p.categoryId);
+                setSubcategoryId(p.subcategoryId);
+                setFirmId(null);
+                setNewFirm(n => n + 1);
+              }}
+            />
+          ) : null}
           <Text style={s.label}>Category</Text>
           <CategoryPicker
             type={type}
@@ -291,7 +319,7 @@ export function EntryForm({
       {!isAddCash && !toWallet ? (
         <View style={{ marginTop: 10 }}>
           <PartyPicker kind="person" value={personId} onChange={setPersonId} categoryId={categoryId} subcategoryId={subcategoryId} />
-          <PartyPicker kind="firm" value={firmId} onChange={setFirmId} categoryId={categoryId} subcategoryId={subcategoryId} />
+          <PartyPicker kind="firm" value={firmId} onChange={setFirmId} categoryId={categoryId} subcategoryId={subcategoryId} openSignal={newFirm} />
         </View>
       ) : null}
 

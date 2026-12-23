@@ -8,6 +8,8 @@
 import { Executor, query, transaction } from './database';
 import { uuid } from '../utils/id';
 import { nowISO } from '../utils/date';
+import { currencySql, CurrencyTotals, mainFirst } from './currency';
+import { getCurrency } from './repo';
 
 export type PartyKind = 'firm' | 'person';
 
@@ -29,8 +31,8 @@ export interface Party {
 
 export interface PartySummary extends Party {
   count: number;
-  totalIn: number;
-  totalOut: number;
+  /** Cash in / out, one per currency (the app's first). Empty with no entries. */
+  totals: CurrencyTotals[];
   lastAt: string | null;
   /** People only: loans and payments in Kanks. */
   kankCount: number;
@@ -66,7 +68,7 @@ export interface PartyFilter {
  */
 export async function listParties(kind: PartyKind, f: PartyFilter = {}): Promise<PartySummary[]> {
   const col = COLUMN[kind];
-  const conds: string[] = [`${col} = t.id`];
+  const conds: string[] = [];
   const params: any[] = [];
   if (f.from) {
     conds.push('at >= ?');
@@ -84,23 +86,33 @@ export async function listParties(kind: PartyKind, f: PartyFilter = {}): Promise
     conds.push('subcategory_id = ?');
     params.push(f.subcategoryId);
   }
-  const where = conds.join(' AND ');
+  const where = [`${col} = t.id`, ...conds].join(' AND ');
   const rows = await query(
     `SELECT t.*,
        (SELECT COUNT(*) FROM entries WHERE ${where}) AS cnt,
-       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ${where} AND type = 'in') AS t_in,
-       (SELECT COALESCE(SUM(amount), 0) FROM entries WHERE ${where} AND type = 'out') AS t_out,
        (SELECT MAX(at) FROM entries WHERE ${where}) AS last_at,
        ${kind === 'person' ? '(SELECT COUNT(*) FROM kank_txns WHERE person_id = t.id)' : '0'} AS k_cnt
      FROM ${TABLE[kind]} t
      ORDER BY t.name COLLATE NOCASE`,
-    [...params, ...params, ...params, ...params],
+    [...params, ...params],
   );
+  const sums = await query(
+    `SELECT ${col} AS pid, ${currencySql('ledger_kind', 'ledger_id')} AS code, COUNT(*) AS cnt,
+       COALESCE(SUM(CASE WHEN type = 'in' THEN amount END), 0) AS t_in,
+       COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0) AS t_out
+     FROM entries WHERE ${[`${col} IS NOT NULL`, ...conds].join(' AND ')}
+     GROUP BY pid, code`,
+    params,
+  );
+  const totals: Record<string, CurrencyTotals[]> = {};
+  for (const r of sums) {
+    (totals[r.pid] ??= []).push({ currency: r.code, totalIn: Number(r.t_in), totalOut: Number(r.t_out), count: Number(r.cnt) });
+  }
+  const main = await getCurrency();
   return rows.map(r => ({
     ...toParty(kind, r),
     count: Number(r.cnt),
-    totalIn: Number(r.t_in),
-    totalOut: Number(r.t_out),
+    totals: mainFirst(totals[r.id] ?? [], main),
     lastAt: r.last_at ?? null,
     kankCount: Number(r.k_cnt),
   }));
@@ -126,6 +138,54 @@ export async function partiesUsedWith(
   const out: Record<string, string> = {};
   for (const r of rows) out[r.id] = r.last;
   return out;
+}
+
+export interface FavouriteGroup {
+  categoryId: string;
+  categoryName: string;
+  icon: string;
+  color: string;
+  subcategoryId: string | null;
+  subcategoryName: string | null;
+  firms: { id: string; name: string }[];
+}
+
+/**
+ * Favourites of the entry form: every category › sub-category used with a firm, and those firms.
+ * Last entered first (by created_at, so an entry dated in the past counts too). Hidden categories are left out.
+ */
+export async function listFavourites(type: 'in' | 'out'): Promise<FavouriteGroup[]> {
+  const rows = await query(
+    `SELECT e.category_id, e.subcategory_id, e.firm_id, c.name AS c_name, c.icon, c.color, sc.name AS sc_name,
+            f.name AS f_name, MAX(e.created_at) AS last
+     FROM entries e
+     JOIN categories c ON c.id = e.category_id AND c.hidden = 0 AND c.is_system = 0 AND c.kind = e.type
+     JOIN firms f ON f.id = e.firm_id
+     LEFT JOIN subcategories sc ON sc.id = e.subcategory_id
+     WHERE e.type = ? AND e.source IS NULL
+     GROUP BY e.category_id, e.subcategory_id, e.firm_id
+     ORDER BY last DESC, f.name COLLATE NOCASE`,
+    [type],
+  );
+  const groups = new Map<string, FavouriteGroup>();
+  for (const r of rows) {
+    const key = `${r.category_id}:${r.subcategory_id ?? ''}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = {
+        categoryId: r.category_id,
+        categoryName: r.c_name,
+        icon: r.icon,
+        color: r.color,
+        subcategoryId: r.subcategory_id ?? null,
+        subcategoryName: r.sc_name ?? null,
+        firms: [],
+      };
+      groups.set(key, g);
+    }
+    g.firms.push({ id: r.firm_id, name: r.f_name });
+  }
+  return [...groups.values()];
 }
 
 export async function getParty(kind: PartyKind, id: string): Promise<PartySummary | null> {

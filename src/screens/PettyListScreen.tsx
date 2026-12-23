@@ -4,6 +4,7 @@ import { Text } from '../components/AppText';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { listPrivatePetties, PrivatePetty } from '../db/repo';
+import { sumByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import {
   Card,
@@ -28,7 +29,7 @@ export function PettyListScreen() {
   const nav = useNavigation<Nav>();
   const currency = useStore(s => s.currency);
   const list = useLiveQuery(() => listPrivatePetties());
-  const total = (list ?? []).reduce((a, p) => a + p.balance, 0);
+  const totals = sumByCurrency(list ?? [], currency, p => p.balance);
   const [q, setQ] = useState('');
   const [addTo, setAddTo] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -39,10 +40,8 @@ export function PettyListScreen() {
       <Screen>
         <PerseHero
           label="All wallets  ·  Left"
-          amount={formatMoney(total, currency)}
-          sub={`${list?.length ?? 0} wallet${list?.length === 1 ? '' : 's'}${
-            (list?.length ?? 0) === 1 ? '' : 's'
-          }, not attached to any book`}
+          amounts={totals.map(t => formatMoney(t.amount, t.currency))}
+          sub={`${list?.length ?? 0} wallet${list?.length === 1 ? '' : 's'}, not attached to any book`}
         />
 
         <SectionTitle>Wallets</SectionTitle>
@@ -71,7 +70,6 @@ export function PettyListScreen() {
           <PettyCard
             key={p.id}
             p={p}
-            currency={currency}
             onPress={() => nav.navigate('Petty', { id: p.id })}
             onAddCash={() => setAddTo(p.id)}
           />
@@ -97,12 +95,10 @@ export function PettyListScreen() {
 
 export function PettyCard({
   p,
-  currency,
   onPress,
   onAddCash,
 }: {
   p: PrivatePetty;
-  currency: string;
   onPress: () => void;
   onAddCash?: () => void;
 }) {
@@ -127,10 +123,10 @@ export function PettyCard({
       </View>
       {/* Same layout as a book card: labelled figures in columns */}
       <View style={s.stats}>
-        <Stat label="Added" value={formatMoney(p.totalIn, currency)} color={colors.cashIn} />
-        <Stat label="Spent" value={formatMoney(p.totalOut, currency)} color={colors.cashOut} />
-        {p.removed > 0 ? <Stat label="Removed" value={formatMoney(p.removed, currency)} color={colors.bank} /> : null}
-        <Stat label="Left" value={formatMoney(p.balance, currency)} color={p.balance < 0 ? colors.cashOut : colors.text} />
+        <Stat label="Added" value={formatMoney(p.totalIn, p.currency)} color={colors.cashIn} />
+        <Stat label="Spent" value={formatMoney(p.totalOut, p.currency)} color={colors.cashOut} />
+        {p.removed > 0 ? <Stat label="Removed" value={formatMoney(p.removed, p.currency)} color={colors.bank} /> : null}
+        <Stat label="Left" value={formatMoney(p.balance, p.currency)} color={p.balance < 0 ? colors.cashOut : colors.text} />
       </View>
       {onAddCash ? (
         <Pressable

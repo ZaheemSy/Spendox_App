@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { deleteEntry, Entry, getEntry, getQuickLedger, listReturns } from '../db/repo';
-import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
+import { dataChanged, useLiveQuery } from '../store/useStore';
 import { Button, Card, Loading, Screen } from '../components/ui';
 import { EntryForm } from '../components/EntryForm';
 import { EntryRow } from '../components/EntryRow';
@@ -71,7 +71,6 @@ export function EntryScreen({ route, navigation }: RootScreenProps<'Entry'>) {
 
 /** On a Perse spend: what was returned (money back into the Perse) and the Returned button. */
 function SpendReturns({ id, onOpen }: { id: string; onOpen: (e: Entry) => void }) {
-  const currency = useStore(st => st.currency);
   const [open, setOpen] = useState(false);
   const spend = useLiveQuery(() => getEntry(id), [id]);
   const returns = useLiveQuery(() => listReturns(id), [id]);
@@ -83,7 +82,7 @@ function SpendReturns({ id, onOpen }: { id: string; onOpen: (e: Entry) => void }
       <View style={st.head}>
         <Text style={st.title}>Returned</Text>
         <Text style={st.total}>
-          {formatMoney(back, currency)} of {formatMoney(spend.amount, currency)}
+          {formatMoney(back, spend.currency)} of {formatMoney(spend.amount, spend.currency)}
         </Text>
       </View>
       {returns.length === 0 ? (
@@ -91,7 +90,7 @@ function SpendReturns({ id, onOpen }: { id: string; onOpen: (e: Entry) => void }
       ) : (
         <View style={st.list}>
           {returns.map(r => (
-            <EntryRow key={r.id} e={r} currency={currency} onPress={() => onOpen(r)} />
+            <EntryRow key={r.id} e={r} onPress={() => onOpen(r)} />
           ))}
         </View>
       )}

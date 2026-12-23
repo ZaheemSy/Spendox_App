@@ -5,7 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Bank } from '../db/repo';
 import { useStore } from '../store/useStore';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney, currencySign } from '../utils/money';
+import { formatPlain } from '../utils/money';
 import { Icon } from './Icon';
 
 /**
@@ -42,18 +42,14 @@ export function useBankVisibility() {
   };
 }
 
-export function maskedMoney(currency: string) {
-  return `${currencySign(currency)} ••••••`;
-}
+const MASKED = '••••••';
 
 export function BankCard({
   bank,
-  currency,
   onPress,
   footer,
 }: {
   bank: Bank;
-  currency: string;
   onPress?: () => void;
   footer?: React.ReactNode;
 }) {
@@ -82,9 +78,11 @@ export function BankCard({
         </Pressable>
       </View>
       <Text style={s.label}>Total of all books</Text>
-      <Text style={[s.amount, v.visible && bank.balance < 0 && { color: '#FFD6D1' }]}>
-        {v.visible ? formatMoney(bank.balance, currency) : maskedMoney(currency)}
-      </Text>
+      {bank.balances.map((b, i) => (
+        <Text key={b.currency} style={[s.amount, i > 0 && s.more, v.visible && b.amount < 0 && { color: '#FFD6D1' }]}>
+          {v.visible ? formatPlain(b.amount) : MASKED}
+        </Text>
+      ))}
       {footer}
     </Pressable>
   );
@@ -123,5 +121,6 @@ const s = StyleSheet.create({
   },
   iconBtnOn: { backgroundColor: 'rgba(255,255,255,0.18)' },
   label: { color: '#AFC2D6', fontSize: 13, fontWeight: '600', marginTop: 16 },
+  more: { fontSize: 22 },
   amount: { color: '#FFFFFF', fontSize: 32, fontWeight: '800', marginTop: 2, letterSpacing: 0.3 },
 });

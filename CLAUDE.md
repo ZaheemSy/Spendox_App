@@ -26,12 +26,20 @@ draw it with the app font `Dirham` / `Dirham_bold` (`android/app/src/main/assets
 phone's fonts; add a character there if a new sign is not in WinAnsi). The widget draws the Dirham with the font too. Text
 leaving the app's fonts says "AED" for the Dirham: `formatMoneyText` / `plainCurrency` for notifications, Share text,
 `Alert`s, and Excel (`xlsx.ts` `esc`).
+**Own currency of a book / wallet** (v18, `src/db/currency.ts`): `books.currency` / `petty_wallets.currency` = a code, or NULL =
+follows the app's currency. A book's wallet always has its book's (its own column stays NULL). Picked in New / Edit book and
+New / Edit wallet (`components/CurrencyField.tsx` → `CurrencyList.tsx`, shared with Settings). The queries return it resolved:
+`Entry.currency`, `Book.currency`, `LedgerInfo.currency`, `LogRow.currency`…: **show an amount with its own row's `currency`**, use the
+store's `currency` only for Dues, Go Dutch, Reminders. **Never add amounts of different currencies**: totals over several books /
+wallets are one per currency, the app's first (`sumByCurrency`, `CurrencyTotals`; `getBank().balances`, `booksTotals`,
+`PartySummary.totals`); Charts shows one currency at a time (pills), reports split with `splitByCurrency`. `logs.currency` is
+only filled when the book / wallet is deleted.
 
 Main ideas:
 - **Bank account**: one main account (`bank_main`). It has **no money of its own**: its balance = all books' cash in − cash out
   (`getBank`). No opening balance, no Deposit / Withdraw, no setup screen (old `bank_txns` rows are kept but not counted).
-  Bank tab (`BankScreen`): tabs **Books** (total, effect of each book, activity = book entries) · **Wallets** (independent
-  wallets: total added / spent / left, each wallet). Name can be changed in Settings.
+  Bank tab (`BankScreen`, heading **App Bank Account**): tabs **Books Bank** (total, effect of each book, activity = book entries) · **Wallets Bank** (independent
+  wallets: total added / spent / left, each wallet). No currency signs on the top cards (on purpose), rows show their own sign; totals still one per currency. Name can be changed in Settings.
 - **Books**: separate groups of cash in / cash out (shop, household…). Every book entry posts to the bank balance.
 - **Wallet**: cash wallets. Was "Petty cash", then "Perse"; **all UI text now says Wallet** (Home tile, screens, reports, widget,
   logs, errors). Code, file names, table names and stored keys still say `petty` / `perse` (e.g. `guardPerse`, `PurseScreen`,
@@ -166,7 +174,13 @@ Main ideas:
   (No "Spending categories" strip, no "New book +" / "See all" links: removed on purpose.)
 - `BooksScreen` (all books, floating **+** → `BookForm`), `PettyListScreen` (all independent Perse, stack screen `PettyList`),
   `LedgerScreen` (`Book` / `Petty`: one book or Perse with entries + by-category view), `EntryScreen` / `QuickEntryScreen`
-  (both use `components/EntryForm.tsx`).
+  (both use `components/EntryForm.tsx`). EntryForm has a **Date** (today by default, any past day): new entries untouched = now, another
+  day = midday (`dayToISO`); an edit that keeps the day keeps its time (`keepTime`). `updateEntry({ at })` moves the linked book / wallet
+  line too and logs "Date: … → …". `QuickAddApp` needs its own `SafeAreaProvider` (the category sheet reads the insets).
+  **Favourites** box (`components/Favourites.tsx`, new entries only, data `listFavourites(type)` in `parties.ts`): fills itself from
+  entries that have a firm, grouped category › sub-category, last entered first (4 groups, "Show all").
+  Accordion: title folds the box (meta `favourites_closed`), one group open at a time (first by default). Tap a firm = category,
+  sub-category and firm at once; **New firm** = that group picked and the firm list opened (`PartyPicker openSignal`). Nothing stored.
 - `ManagersScreen` → `CategoriesScreen` (tap a category to edit it and its sub-categories), `PartiesScreen` (`Parties` list with period pills, sort pills (Most spent / A–Z / Recent), a category + sub-category filter
   and a total line: `listParties(kind, filter)`;
   `Party` detail with totals + entries, `PartyForm` add/edit/delete) for kind `firm` | `person`.
@@ -203,8 +217,8 @@ Main ideas:
 
 ## Data layer (`src/db`)
 
-- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 17`**.
-  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore), v14 Go Dutch tables (`dutch_groups`, `dutch_members`, `dutch_expenses`, `dutch_splits`, `dutch_payments`), v15 Go Dutch group split columns, v16 Go Dutch `covered_by`, v17 Tasks tables (`task_groups`, `tasks`).
+- `database.ts`: opens op-sqlite, **migrations by `PRAGMA user_version`**, now **`SCHEMA_VERSION = 18`**.
+  v2 books/Perse/bank, v3 Kanks tables, v4 `subcategories`, `firms`, and `entries.subcategory_id / person_id / firm_id`. v5 `kank_people.in_kanks`, v6 `kank_txns.extra_of`, v7 `entries.purse_money_id` (unused), v8 `entries.return_of`, v9 `logs` (+ `backfillLogs` for older data / backups without logs), v10 `reminders`, v11 Perse → Wallet names, v12 reminder pay columns, v13 `unlinkWalletsFromBank` (independent wallets' bank links undone; also runs after a restore), v14 Go Dutch tables (`dutch_groups`, `dutch_members`, `dutch_expenses`, `dutch_splits`, `dutch_payments`), v15 Go Dutch group split columns, v16 Go Dutch `covered_by`, v17 Tasks tables (`task_groups`, `tasks`), v18 `currency` on `books` / `petty_wallets` / `logs`.
   To change the schema: bump the version and add an `if (current < N)` step (use `CREATE … IF NOT EXISTS` / `addColumnIfMissing`).
 - `repo.ts`: books, Perse, bank, categories, sub-categories, entries (`ENTRY_SELECT` joins category/sub/person/firm names),
   dashboard queries, backup export/replace. `listEntriesFor('firm_id' | 'person_id', id)`.
@@ -219,7 +233,7 @@ Main ideas:
 - Type check: `npx tsc --noEmit -p .`
 - Lint: `npx eslint src`. Inline-style **warnings** are normal in this codebase; only errors matter.
 - Tests: `npx jest`. Data tests run against real in-memory SQLite (`node:sqlite` mock at the top of each test file):
-  `__tests__/ledger.test.ts`, `migration.test.ts`, `kanks.test.ts`, `managers.test.ts`, `dutch.test.ts`, `tasks.test.ts`. Add tests for new data logic.
+  `__tests__/ledger.test.ts`, `migration.test.ts`, `kanks.test.ts`, `managers.test.ts`, `dutch.test.ts`, `tasks.test.ts`, `currency.test.ts`. Add tests for new data logic.
   `__tests__/App.test.tsx` **fails to run because of an old Jest setup problem** (not caused by recent work); ignore it unless asked.
 - Native module (`ZaimNativeModule.kt`) also has `writeCacheFile`, `writeReportFile`, `shareUri`, `openUri`, `renderPdfPages` (FileProvider
   `${applicationId}.files`, `res/xml/zaim_file_paths.xml`).

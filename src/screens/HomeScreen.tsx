@@ -5,14 +5,14 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   Book,
-  booksOverview,
+  booksTotals,
   EntryType,
   byRecent,
-  getBank,
   listBooks,
   listPrivatePetties,
   listRecentEntries,
 } from '../db/repo';
+import { sumByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { dayStr, listReminders } from '../db/reminders';
 import { Card, Empty, Screen, SectionTitle } from '../components/ui';
@@ -21,15 +21,28 @@ import { EntryRow } from '../components/EntryRow';
 import { PettyCard } from './PettyListScreen';
 import { BookCashModal } from '../components/BookCashModal';
 import { MonthCard } from '../components/MonthCard';
+import { HomeBanner2 } from '../components/HomeBanner2';
+import { HomeBanner3 } from '../components/HomeBanner3';
+import { HomeBanner4 } from '../components/HomeBanner4';
+import { BannerPartA } from '../components/HomeBannerA1';
+import { CardClock } from '../components/HeaderClock';
 import { NewBookModal } from '../components/NewBookModal';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney } from '../utils/money';
+import { formatMoney, formatPlain } from '../utils/money';
 import { startOfMonth } from '../utils/date';
 import type { RootStackParamList } from '../navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 const HOME_ART = require('../assets/home-hero.png');
+
+/**
+ * Home top card design: 'uidb1' = banner with picture, 'uidb2' = Overview with two boxes (components/HomeBanner2.tsx),
+ * 'uidb3' = dark table Added · Spent · Left (components/HomeBanner3.tsx), 'uidb4' = two rings (components/HomeBanner4.tsx),
+ * 'uidba1' = uidb1 with All books / Independent wallets in small outlined cards (components/HomeBannerA1.tsx),
+ * 'uidba2' = those two cards side by side under the banner; the banner keeps only Logs, Charts and the picture.
+ */
+export const HOME_BANNER = 'uidba2' as 'uidb1' | 'uidb2' | 'uidb3' | 'uidb4' | 'uidba1' | 'uidba2';
 
 
 const MONTHS = [
@@ -53,15 +66,46 @@ export function HomeScreen() {
   const monthStart = startOfMonth().toISOString();
   const books = useLiveQuery(() => listBooks());
   const petties = useLiveQuery(() => listPrivatePetties());
-  const month = useLiveQuery(() => booksOverview(monthStart), [monthStart]);
+  const month = useLiveQuery(() => booksTotals(monthStart), [monthStart]);
   const recent = useLiveQuery(() => listRecentEntries(6));
-  const bank = useLiveQuery(() => getBank());
   const reminders = useLiveQuery(() => listReminders());
   const todayStr = dayStr(new Date());
   const dueReminders = (reminders ?? []).filter(r => !r.doneAt && r.dueDay <= todayStr).length;
-  // Cash in all wallets: independent ones + each book's own wallet.
-  const walletTotal =
-    (petties ?? []).reduce((t, p) => t + p.balance, 0) + (books ?? []).reduce((t, b) => t + b.pettyBalance, 0);
+  // Banner: added / spent over all books and over the independent wallets. One row per currency (never added together);
+  // a currency with nothing in it is hidden unless it is the only one.
+  const inOut = (list: { currency: string; totalIn: number; totalOut: number }[]) => {
+    const rows = sumByCurrency(list, currency, () => 0).map(({ currency: code }) => {
+      const own = list.filter(x => x.currency === code);
+      return {
+        currency: code,
+        added: own.reduce((n, x) => n + x.totalIn, 0),
+        spent: own.reduce((n, x) => n + x.totalOut, 0),
+      };
+    });
+    const used = rows.filter(r => r.added || r.spent);
+    return used.length ? used : rows.slice(0, 1);
+  };
+  const bookRows = inOut(books ?? []);
+  const walletRows = inOut(petties ?? []);
+  const bannerButtons = (
+    <>
+      <Pressable
+        onPress={() => nav.navigate('Logs', { kanks: false })}
+        style={({ pressed }) => [s.bannerBtn, pressed && { opacity: 0.85 }]}
+      >
+        <Icon name="history" size={17} color={colors.text} strokeWidth={2.6} />
+        <Text style={[s.bannerBtnText, { marginLeft: 5 }]}>Logs</Text>
+      </Pressable>
+      <Pressable
+        onPress={() => nav.navigate('Charts')}
+        accessibilityLabel="Charts"
+        hitSlop={6}
+        style={({ pressed }) => [s.bannerBtn, s.bannerIconBtn, pressed && { opacity: 0.85 }]}
+      >
+        <Icon name="chart-pie" size={19} color={colors.text} strokeWidth={2.6} />
+      </Pressable>
+    </>
+  );
   const [cash, setCash] = useState<EntryType | null>(null);
   // "Create book" from the no-books pop-up: which pop-up (Cash in / Cash out) to go back to after
   const [newBook, setNewBook] = useState<EntryType | null>(null);
@@ -71,66 +115,125 @@ export function HomeScreen() {
   return (
     <Screen>
       {/* Banner */}
+      {HOME_BANNER === 'uidb4' ? (
+        <HomeBanner4
+          books={bookRows}
+          wallets={walletRows}
+          onBooks={() => nav.navigate('Books')}
+          onWallets={() => nav.navigate('PettyList')}
+          onLogs={() => nav.navigate('Logs', { kanks: false })}
+          onCharts={() => nav.navigate('Charts')}
+        />
+      ) : HOME_BANNER === 'uidb3' ? (
+        <HomeBanner3
+          books={bookRows}
+          wallets={walletRows}
+          onBooks={() => nav.navigate('Books')}
+          onWallets={() => nav.navigate('PettyList')}
+          onLogs={() => nav.navigate('Logs', { kanks: false })}
+          onCharts={() => nav.navigate('Charts')}
+        />
+      ) : HOME_BANNER === 'uidb2' ? (
+        <HomeBanner2
+          books={bookRows}
+          wallets={walletRows}
+          onBooks={() => nav.navigate('Books')}
+          onWallets={() => nav.navigate('PettyList')}
+          onLogs={() => nav.navigate('Logs', { kanks: false })}
+          onCharts={() => nav.navigate('Charts')}
+        />
+      ) : (
       <View style={s.banner}>
-        <View style={s.bannerText}>
-          <Pressable onPress={() => nav.navigate('Tabs', { screen: 'Bank' })} hitSlop={6}>
-            <Text style={s.bannerLabel} numberOfLines={1}>
-              {bank?.name ?? 'Bank balance'}
-            </Text>
-            <Text
-              style={[s.bannerAmount, (bank?.balance ?? 0) < 0 && { color: colors.cashOut }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatMoney(bank?.balance ?? 0, currency)}
-            </Text>
-          </Pressable>
-          <Pressable onPress={() => nav.navigate('PettyList')} hitSlop={6} style={s.bannerWallet}>
-            <Icon name="wallet" size={14} color="#4B5563" />
-            <Text style={s.bannerSub} numberOfLines={1} adjustsFontSizeToFit>
-              {'  '}Wallets {formatMoney(walletTotal, currency)}
-            </Text>
-          </Pressable>
-          <View style={s.bannerBtns}>
-            <Pressable
-              onPress={() => nav.navigate('Logs', { kanks: false })}
-              style={({ pressed }) => [s.bannerBtn, pressed && { opacity: 0.85 }]}
-            >
-              <Icon name="history" size={17} color={colors.text} strokeWidth={2.6} />
-              <Text style={[s.bannerBtnText, { marginLeft: 6 }]}>Logs</Text>
-              <Icon
-                name="chevron-right"
-                size={18}
-                color={colors.text}
-                strokeWidth={2.6}
+        <View style={[s.bannerText, HOME_BANNER === 'uidba1' && s.bannerTextA]}>
+          {/* Common money graphic in place of the currency sign (Home only) */}
+          {HOME_BANNER === 'uidba2' ? (
+            <>
+              {/* Charts is in the header for this design. Logs is as wide as the day + date pills above it. */}
+              <View style={{ alignSelf: 'flex-start' }}>
+                <CardClock />
+                <Pressable
+                  onPress={() => nav.navigate('Logs', { kanks: false })}
+                  style={({ pressed }) => [s.bannerBtn, s.logsWide, pressed && { opacity: 0.85 }]}
+                >
+                  <Icon name="history" size={18} color={colors.text} strokeWidth={2.6} />
+                  <Text style={[s.bannerBtnText, { marginLeft: 6 }]}>Logs</Text>
+                  <Icon name="chevron-right" size={18} color={colors.text} strokeWidth={2.6} />
+                </Pressable>
+              </View>
+            </>
+          ) : HOME_BANNER === 'uidba1' ? (
+            <>
+              <BannerPartA
+                icon="book-open"
+                title="All books"
+                accent={colors.purple}
+                rows={bookRows}
+                onPress={() => nav.navigate('Books')}
               />
-            </Pressable>
-            <Pressable
-              onPress={() => nav.navigate('Charts')}
-              accessibilityLabel="Charts"
-              hitSlop={6}
-              style={({ pressed }) => [s.bannerBtn, s.bannerIconBtn, pressed && { opacity: 0.85 }]}
-            >
-              <Icon name="chart-pie" size={19} color={colors.text} strokeWidth={2.6} />
-            </Pressable>
-          </View>
+              <BannerPartA
+                icon="wallet"
+                title="Independent wallets"
+                accent={colors.warn}
+                rows={walletRows}
+                onPress={() => nav.navigate('PettyList')}
+                style={{ marginTop: 10 }}
+              />
+            </>
+          ) : (
+            <>
+              <BannerPart icon="book-open" title="All books" rows={bookRows} onPress={() => nav.navigate('Books')} />
+              <BannerPart
+                icon="wallet"
+                title="Independent wallets"
+                rows={walletRows}
+                onPress={() => nav.navigate('PettyList')}
+                style={{ marginTop: 10 }}
+              />
+            </>
+          )}
         </View>
         {/* Boy holding a chart card (cropped from "Smiling Boy Holding Rising Bar Chart"), pinned bottom right. */}
         <Image source={HOME_ART} style={s.bannerArt} resizeMode="contain" />
+        {/* Logs and Charts in the second column, above the picture (uidba2: under the clock, left) */}
+        {HOME_BANNER === 'uidba2' ? null : <View style={s.bannerBtns}>{bannerButtons}</View>}
       </View>
+      )}
+      {/* uidba2: All books and Independent wallets side by side, under the banner */}
+      {HOME_BANNER === 'uidba2' ? (
+        <View style={s.cardsRow}>
+          <BannerPartA
+            stacked
+            icon="book-open"
+            title="All books"
+            accent={colors.purple}
+            rows={bookRows}
+            onPress={() => nav.navigate('Books')}
+            style={{ flex: 1 }}
+          />
+          <BannerPartA
+            stacked
+            icon="wallet"
+            title="Independent wallets"
+            accent={colors.warn}
+            rows={walletRows}
+            onPress={() => nav.navigate('PettyList')}
+            style={{ flex: 1 }}
+          />
+        </View>
+      ) : null}
 
       {/* Quick actions */}
       <View style={s.tiles}>
         <Tile
           label="Cash in"
-          icon="arrow-down-left"
+          icon="banknote-arrow-down"
           color={colors.cashIn}
           bg={colors.cashInSoft}
           onPress={() => setCash('in')}
         />
         <Tile
           label="Cash out"
-          icon="arrow-up-right"
+          icon="banknote-arrow-up"
           color={colors.primary}
           bg={colors.primarySoft}
           onPress={() => setCash('out')}
@@ -188,7 +291,7 @@ export function HomeScreen() {
       >
         This month
       </SectionTitle>
-      <MonthCard totalIn={month?.totalIn ?? 0} totalOut={month?.totalOut ?? 0} currency={currency} />
+      <MonthCard totals={month ?? []} currency={currency} moneyIcon />
 
       {/* Books: only the most recently used one (all of them are on the Books page) */}
       <SectionTitle>Books</SectionTitle>
@@ -207,7 +310,6 @@ export function HomeScreen() {
           <BookCard
             key={b.id}
             b={b}
-            currency={currency}
             onPress={() => nav.navigate('Book', { id: b.id })}
           />
         ))}
@@ -235,7 +337,6 @@ export function HomeScreen() {
           <PettyCard
             key={p.id}
             p={p}
-            currency={currency}
             onPress={() => nav.navigate('Petty', { id: p.id })}
           />
         ))}
@@ -249,7 +350,6 @@ export function HomeScreen() {
               <EntryRow
                 key={e.id}
                 e={e}
-                currency={currency}
                 context={e.ledgerName}
                 onPress={() => nav.navigate('Entry', { id: e.id })}
               />
@@ -264,6 +364,51 @@ export function HomeScreen() {
         onCreated={() => setCash(newBook)} // back to the Cash in / Cash out pop-up it came from
       />
     </Screen>
+  );
+}
+
+function BannerPart({
+  icon,
+  title,
+  rows,
+  onPress,
+  style,
+}: {
+  icon: string;
+  title: string;
+  rows: { currency: string; added: number; spent: number }[];
+  onPress: () => void;
+  style?: object;
+}) {
+  return (
+    <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [style, pressed && { opacity: 0.75 }]}>
+      <View style={s.partHead}>
+        <Icon name={icon} size={14} color="#4B5563" />
+        <Text style={[s.bannerLabel, { marginLeft: 6, flexShrink: 1 }]} numberOfLines={1}>
+          {title}
+        </Text>
+      </View>
+      {rows.map((r, i) => (
+        <View key={r.currency} style={[s.partRow, i > 0 && { marginTop: 2 }]}>
+          <BannerMoney label={i === 0 ? 'Added' : undefined} color={colors.cashIn} amount={r.added} />
+          <BannerMoney label={i === 0 ? 'Spent' : undefined} color={colors.cashOut} amount={r.spent} />
+        </View>
+      ))}
+    </Pressable>
+  );
+}
+
+function BannerMoney({ label, color, amount }: { label?: string; color: string; amount: number }) {
+  return (
+    <View style={{ flex: 1 }}>
+      {label ? <Text style={[s.partLabel, { color }]}>{label}</Text> : null}
+      <View style={s.partMoney}>
+        <Icon name="banknote" size={15} color={colors.text} strokeWidth={2.4} />
+        <Text style={s.partAmount} numberOfLines={1} adjustsFontSizeToFit>
+          {formatPlain(amount)}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -309,11 +454,9 @@ function Tile({
 
 export function BookCard({
   b,
-  currency,
   onPress,
 }: {
   b: Book;
-  currency: string;
   onPress: () => void;
 }) {
   return (
@@ -331,7 +474,7 @@ export function BookCard({
           </Text>
           <Text style={s.sub}>
             {b.count} entr{b.count === 1 ? 'y' : 'ies'} · Wallet{' '}
-            {formatMoney(b.pettyBalance, currency)}
+            {formatMoney(b.pettyBalance, b.currency)}
           </Text>
         </View>
         <Icon name="chevron-right" size={20} color={colors.faint} />
@@ -339,17 +482,17 @@ export function BookCard({
       <View style={s.bookStats}>
         <BookStat
           label="Cash in"
-          value={formatMoney(b.totalIn, currency)}
+          value={formatMoney(b.totalIn, b.currency)}
           color={colors.cashIn}
         />
         <BookStat
           label="Cash out"
-          value={formatMoney(b.totalOut, currency)}
+          value={formatMoney(b.totalOut, b.currency)}
           color={colors.cashOut}
         />
         <BookStat
           label="Balance"
-          value={formatMoney(b.balance, currency)}
+          value={formatMoney(b.balance, b.currency)}
           color={b.balance < 0 ? colors.cashOut : colors.text}
         />
       </View>
@@ -397,28 +540,32 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 1,
   },
+  partHead: { flexDirection: 'row', alignItems: 'center' },
+  partRow: { flexDirection: 'row', marginTop: 4 },
+  partLabel: { fontSize: 12, fontWeight: '800' },
+  partMoney: { flexDirection: 'row', alignItems: 'center', marginTop: 1, paddingRight: 6 },
+  partAmount: { flexShrink: 1, marginLeft: 5, fontSize: 17, fontWeight: '900', color: colors.text },
   bannerLabel: { fontSize: 13, color: '#4B5563', fontWeight: '700' },
-  bannerAmount: { fontSize: 26, fontWeight: '900', color: colors.text, marginTop: 2 },
-  bannerWallet: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
-  bannerSub: { flexShrink: 1, fontSize: 14, color: '#4B5563', fontWeight: '700' },
   bannerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     backgroundColor: colors.yellow,
     // old: borderRadius: radius.pill. A radius far bigger than the button draws square on some Android phones;
     // about half the button height (~40) keeps it a pill everywhere.
     borderRadius: 20,
     overflow: 'hidden',
-    paddingVertical: 9,
-    paddingLeft: 16,
-    paddingRight: 10,
-    marginTop: 12,
+    paddingVertical: 8,
+    paddingLeft: 12,
+    paddingRight: 12,
   },
-  bannerIconBtn: { marginLeft: 8, paddingLeft: 11, paddingRight: 11 },
-  bannerBtns: { flexDirection: 'row', alignItems: 'center' },
+  bannerIconBtn: { marginLeft: 6, paddingLeft: 9, paddingRight: 9 },
+  // uidba1: a little wider, room at the bottom so the second card clears the picture's edge
+  logsWide: { alignSelf: 'stretch', justifyContent: 'center', paddingVertical: 10, marginTop: 14 },
+  cardsRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  bannerTextA: { width: '66%', paddingTop: 16, paddingBottom: 16 },
+  bannerBtns: { position: 'absolute', top: 12, right: 12, flexDirection: 'row', alignItems: 'center', zIndex: 2 },
   bannerBtnText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
     color: colors.text,
     marginRight: 4,

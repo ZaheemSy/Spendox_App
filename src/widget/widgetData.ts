@@ -8,8 +8,8 @@ export async function loadWidgetData(): Promise<ZaimWidgetData> {
     await initDb();
     const ledger = await getQuickLedger();
     if (!ledger) return { walletName: 'No book or wallet yet', currency: await getCurrency(), balance: 0, spentToday: 0 };
-    const [s, currency] = await Promise.all([getLedgerSummary(ledger), getCurrency()]);
-    return { walletName: ledger.name, currency, balance: s.balance, spentToday: s.outToday };
+    const s = await getLedgerSummary(ledger);
+    return { walletName: ledger.name, currency: ledger.currency, balance: s.balance, spentToday: s.outToday };
   } catch (e) {
     console.warn('widget data failed', e);
     return { walletName: 'Wallet', currency: 'AED', balance: 0, spentToday: 0 };

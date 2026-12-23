@@ -42,13 +42,13 @@ export function PayModal({
   onClose: () => void;
   onDone: (res: PayResult) => void;
 }) {
-  const currency = useStore(s => s.currency);
+  const appCurrency = useStore(s => s.currency);
   const books = useLiveQuery(() => listBooks());
   const wallets = useLiveQuery(async () => {
     const [own, bs] = await Promise.all([listPrivatePetties(), listBooks()]);
     return [
-      ...own.map(p => ({ id: p.id, name: p.name, left: p.balance })),
-      ...bs.map(b => ({ id: b.pettyId, name: `Wallet of ${b.name}`, left: b.pettyBalance })),
+      ...own.map(p => ({ id: p.id, name: p.name, left: p.balance, currency: p.currency })),
+      ...bs.map(b => ({ id: b.pettyId, name: `Wallet of ${b.name}`, left: b.pettyBalance, currency: b.currency })),
     ];
   });
   const people = useLiveQuery(() => listKankPeople());
@@ -95,6 +95,9 @@ export function PayModal({
   const minor = amount.trim() ? parseAmount(amount) : null;
   const wallet = wallets?.find(w => w.id === target);
   const person = people?.find(p => p.id === target);
+  // The sign of where the money is recorded (the amount is not converted). Dues use the app's.
+  const currency =
+    (kind === 'book' ? books?.find(b => b.id === target)?.currency : kind === 'petty' ? wallet?.currency : null) ?? appCurrency;
   const owing = [...(people ?? [])].sort((a, b) => b.toGive - a.toGive || a.name.localeCompare(b.name)).slice(0, 12);
 
   const save = async () => {
@@ -199,7 +202,7 @@ export function PayModal({
                       <Chip
                         key={w.id}
                         icon="wallet"
-                        label={`${w.name} · ${formatMoney(w.left, currency)}`}
+                        label={`${w.name} · ${formatMoney(w.left, w.currency)}`}
                         selected={target === w.id}
                         color={colors.warn}
                         onPress={() => setTarget(w.id)}
@@ -222,7 +225,7 @@ export function PayModal({
                     <Chip
                       key={p.id}
                       icon="user"
-                      label={p.toGive > 0 ? `${p.name} · you owe ${formatMoney(p.toGive, currency)}` : p.name}
+                      label={p.toGive > 0 ? `${p.name} · you owe ${formatMoney(p.toGive, appCurrency)}` : p.name}
                       selected={target === p.id && !newPerson.trim()}
                       color={colors.purple}
                       onPress={() => {

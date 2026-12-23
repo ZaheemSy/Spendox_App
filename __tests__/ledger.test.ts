@@ -239,7 +239,7 @@ test('months: totals per month for all books, and per book', async () => {
   await repo.addEntry({ kind: 'book', id: b, type: 'in', amount: AED(500), categoryId: null, at: at('2026-11-01') });
 
   const oct = ymRange('2026-10');
-  expect(await repo.booksTotals(oct.from, oct.to)).toEqual({ totalIn: AED(1000), totalOut: AED(750), count: 3 });
+  expect(await repo.booksTotals(oct.from, oct.to)).toEqual([{ currency: 'AED', totalIn: AED(1000), totalOut: AED(750), count: 3 }]);
   expect((await repo.booksInPeriod(oct.from, oct.to)).map(x => [x.name, x.totalIn, x.totalOut])).toEqual([
     ['Month A', AED(1000), AED(300)],
     ['Month B', 0, AED(450)],
@@ -422,4 +422,32 @@ test('charts: money counted once (wallet funding skipped, returns taken off), sl
   ]);
   expect(groupSlices(food, 'firm').map((s: any) => [s.name, s.amount])).toEqual([['No firm', AED(400)]]);
   expect(total(await repo.listChartEntries('in')) >= AED(1000)).toBe(true);
+});
+
+test('an entry can be dated in the past, and its date changed (linked wallet / book line moves with it, logged)', async () => {
+  const { listLogs } = require('../src/db/logs');
+  const day1 = new Date(2026, 9, 5, 12).toISOString();
+  const day2 = new Date(2026, 9, 1, 12).toISOString();
+  const book = await repo.createBook('Dated book');
+  const bw = (await repo.getBook(book))!.pettyId;
+  const cashIn = await repo.addEntry({ kind: 'book', id: book, type: 'in', amount: AED(1000), categoryId: null, at: day1 });
+  expect((await repo.getEntry(cashIn))!.at).toBe(day1);
+
+  const fund = await repo.addEntry({ kind: 'petty', id: bw, type: 'in', amount: AED(200), categoryId: null, fromMain: true, at: day1 });
+  const line = (await repo.getEntry(fund))!.linkId!;
+  await repo.updateEntry(fund, { at: day2 });
+  expect((await repo.getEntry(fund))!.at).toBe(day2);
+  expect((await repo.getEntry(line))!.at).toBe(day2);
+  await repo.updateEntry(line, { at: day1 }); // from the book side
+  expect((await repo.getEntry(fund))!.at).toBe(day1);
+
+  const spend = await repo.addEntry({ kind: 'petty', id: bw, type: 'out', amount: AED(50), categoryId: 'cat_food', at: day1 });
+  await repo.updateEntry(spend, { at: day2 });
+  const edits = (await listLogs()).filter((l: any) => l.refId === spend && l.action === 'edited');
+  expect(edits).toHaveLength(1);
+  expect(edits[0].detail).toBe('Date: 5 Oct 2026, 12:00 → 1 Oct 2026, 12:00');
+
+  // Other edits leave the date alone
+  await repo.updateEntry(spend, { note: 'x' });
+  expect((await repo.getEntry(spend))!.at).toBe(day2);
 });

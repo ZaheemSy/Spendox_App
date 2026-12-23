@@ -37,7 +37,6 @@ type Tab = 'spend' | 'added' | 'categories';
 export function PurseView({ pettyId }: { pettyId: string }) {
   const nav = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
-  const currency = useStore(s => s.currency);
   const [tab, setTab] = useState<Tab>('spend');
   const [cash, setCash] = useState<CashMode | null>(null);
   const ledger = { kind: 'petty' as const, id: pettyId };
@@ -57,6 +56,7 @@ export function PurseView({ pettyId }: { pettyId: string }) {
     );
   }
 
+  const currency = info.currency;
   const openEntry = (e: Entry) => nav.navigate('Entry', { id: e.id });
   const spends = entries.filter(e => e.type === 'out' && !e.source);
   // Cash added and cash removed (money back from returns shows on its spend instead)
@@ -102,7 +102,7 @@ export function PurseView({ pettyId }: { pettyId: string }) {
               }
             />
           ) : (
-            <DayList items={spends} currency={currency} onOpen={openEntry} returned={returned ?? {}} />
+            <DayList items={spends} onOpen={openEntry} returned={returned ?? {}} />
           )
         ) : tab === 'added' ? (
           added.length === 0 ? (
@@ -118,7 +118,7 @@ export function PurseView({ pettyId }: { pettyId: string }) {
           ) : (
             <View style={s.list}>
               {added.map(e => (
-                <EntryRow key={e.id} e={e} currency={currency} onPress={() => openEntry(e)} />
+                <EntryRow key={e.id} e={e} onPress={() => openEntry(e)} />
               ))}
             </View>
           )
@@ -164,12 +164,10 @@ export function PurseView({ pettyId }: { pettyId: string }) {
 
 function DayList({
   items,
-  currency,
   onOpen,
   returned,
 }: {
   items: Entry[];
-  currency: string;
   onOpen: (e: Entry) => void;
   returned: Record<string, number>;
 }) {
@@ -188,10 +186,10 @@ function DayList({
     <>
       {groups.map(g => (
         <View key={g.key}>
-          <SectionTitle right={<Text style={s.dayTotal}>-{formatMoney(g.total, currency)}</Text>}>{g.title}</SectionTitle>
+          <SectionTitle right={<Text style={s.dayTotal}>-{formatMoney(g.total, g.items[0].currency)}</Text>}>{g.title}</SectionTitle>
           <View style={s.list}>
             {g.items.map(e => (
-              <EntryRow key={e.id} e={e} currency={currency} onPress={() => onOpen(e)} returned={returned[e.id]} />
+              <EntryRow key={e.id} e={e} onPress={() => onOpen(e)} returned={returned[e.id]} />
             ))}
           </View>
         </View>
@@ -202,7 +200,8 @@ function DayList({
 
 /** "Returned": money back for a Perse spend (all of it or part). Open it by passing the spend. */
 export function ReturnModal({ spend, left, onClose }: { spend: Entry | null; left: number; onClose: () => void }) {
-  const currency = useStore(s => s.currency);
+  const appCurrency = useStore(s => s.currency);
+  const currency = spend?.currency ?? appCurrency;
   const [amount, setAmount] = useState('');
   const [day, setDay] = useState<Date | null>(startOfDay());
   const [note, setNote] = useState('');
@@ -309,7 +308,7 @@ export function AddCashModal({ pettyId, onClose }: { pettyId: string | null; onC
 export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; mode: CashMode; onClose: () => void }) {
   const isAdd = mode === 'add';
   const accent = isAdd ? colors.cashIn : colors.bank;
-  const currency = useStore(s => s.currency);
+  const appCurrency = useStore(s => s.currency);
   const [amount, setAmount] = useState('');
   const [day, setDay] = useState<Date | null>(startOfDay());
   const [note, setNote] = useState('');
@@ -335,6 +334,7 @@ export function CashModal({ pettyId, mode, onClose }: { pettyId: string | null; 
     [pettyId],
   );
   const left = summary?.balance ?? 0;
+  const currency = info?.currency ?? appCurrency;
   const bookName = info?.bookId ? info.bookName : null;
 
   const save = async () => {

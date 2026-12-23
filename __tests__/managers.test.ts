@@ -54,7 +54,7 @@ test('an entry with category, sub-category, person and firm', async () => {
   expect([e.categoryName, e.subcategoryName, e.personName, e.firmName]).toEqual(['Food', 'Restaurant', 'Ali', 'Al Baik']);
 
   const firm = (await parties.getParty('firm', firmId))!;
-  expect([firm.count, firm.totalOut]).toEqual([1, 10000]);
+  expect([firm.count, firm.totals[0].totalOut]).toEqual([1, 10000]);
   expect((await repo.listEntriesFor('person_id', personId)).map(x => x.id)).toEqual([id]);
 
   // Changing the category drops a sub-category that belonged to the old one
@@ -138,7 +138,7 @@ test('firms: totals for a period / category, and the ones used with a sub-catego
 
   const dec = { from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' };
   const get = async (f: parties.PartyFilter) =>
-    Object.fromEntries((await parties.listParties('firm', f)).filter(p => p.count > 0).map(p => [p.name, p.totalOut]));
+    Object.fromEntries((await parties.listParties('firm', f)).filter(p => p.count > 0).map(p => [p.name, p.totals[0].totalOut]));
   expect(await get({ categoryId: 'cat_food', subcategoryId: resto })).toEqual({ 'ABC Resto': 1500, 'XDF Resto': 800 });
   expect(await get({ ...dec, categoryId: 'cat_food', subcategoryId: resto })).toEqual({ 'ABC Resto': 500, 'XDF Resto': 800 });
   expect((await get(dec))['Pump']).toBe(300);
@@ -146,4 +146,33 @@ test('firms: totals for a period / category, and the ones used with a sub-catego
   const used = await parties.partiesUsedWith('firm', 'cat_food', resto);
   expect(Object.keys(used).sort()).toEqual([abc, xdf].sort());
   expect(await parties.partiesUsedWith('firm', null, null)).toEqual({});
+});
+
+test('listFavourites: groups by category and sub-category, last entered first, hidden left out', async () => {
+  const resto = (await repo.addSubcategory('cat_food', 'Fav resto')).id;
+  const market = (await repo.addSubcategory('cat_food', 'Fav market')).id;
+  const [abc, xyz, mart] = [await parties.ensureParty('firm', 'Fav ABC'), await parties.ensureParty('firm', 'Fav XYZ'), await parties.ensureParty('firm', 'Fav Mart')];
+  const book = await repo.createBook('Fav book');
+  const add = async (subcategoryId: string, firmId: string, at?: string) => {
+    await new Promise<void>(r => setTimeout(() => r(), 3)); // distinct created_at
+    await repo.addEntry({ kind: 'book', id: book, type: 'out', amount: 500, categoryId: 'cat_food', subcategoryId, firmId, at });
+  };
+  const mine = async () =>
+    (await parties.listFavourites('out'))
+      .filter(g => g.subcategoryId === resto || g.subcategoryId === market)
+      .map(g => [g.categoryName, g.subcategoryName, g.firms.map(f => f.name)]);
+
+  await add(resto, abc);
+  await add(market, mart);
+  await add(resto, xyz);
+  await add(resto, abc, '2020-01-01T08:00:00.000Z'); // dated in the past, still the last one entered
+  expect(await mine()).toEqual([
+    ['Food', 'Fav resto', ['Fav ABC', 'Fav XYZ']],
+    ['Food', 'Fav market', ['Fav Mart']],
+  ]);
+  expect((await parties.listFavourites('in')).some(g => g.categoryId === 'cat_food')).toBe(false);
+
+  await repo.updateCategory('cat_food', { hidden: true });
+  expect(await mine()).toEqual([]);
+  await repo.updateCategory('cat_food', { hidden: false });
 });

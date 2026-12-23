@@ -7,6 +7,7 @@ import { Entry, ENTRY_COLUMNS, ENTRY_JOINS, LedgerInfo, LedgerRef, listLedgers, 
 import { cell, DocCell, DocColumn, DocTable, ddmmyyyy, money, moneyOrBlank, ReportDoc } from './doc';
 import { XCell, XSheet, xMoney } from './xlsx';
 import { currencySign } from '../utils/money';
+import { sumByCurrency } from '../db/currency';
 
 export type GroupBy = 'auto' | 'none' | 'ledger' | 'category' | 'firm' | 'person';
 
@@ -53,7 +54,11 @@ export interface ReportEntry extends Entry {
 
 export interface BooksReportData {
   opts: BooksReportOptions;
-  currency: string;
+  /**
+   * Currencies in the report, the app's first (never empty). With more than one, every total is made per currency:
+   * see `splitByCurrency`. Amounts are never converted or added across currencies.
+   */
+  currencies: string[];
   ledgers: LedgerInfo[];
   entries: ReportEntry[];
   /** Balance before `from` (only used when the report shows a true balance). */
@@ -93,11 +98,27 @@ export function isBalanceMode(o: BooksReportOptions, ledgerCount: number): boole
 
 const inList = (n: number) => `(${new Array(n).fill('?').join(', ')})`;
 
-export async function loadBooksReport(opts: BooksReportOptions, currency: string): Promise<BooksReportData> {
+/** The report cut into one report per currency (itself when there is only one). */
+export function splitByCurrency(d: BooksReportData): BooksReportData[] {
+  if (d.currencies.length < 2) return [d];
+  return d.currencies.map(c => ({
+    ...d,
+    currencies: [c],
+    ledgers: d.ledgers.filter(l => l.currency === c),
+    entries: d.entries.filter(e => e.currency === c),
+  }));
+}
+
+/** "₹ INR" */
+const currencyLabel = (code: string) => (currencySign(code) === code ? code : `${currencySign(code)} ${code}`);
+
+/** appCurrency: the app's currency (listed first; used when there is nothing to report). */
+export async function loadBooksReport(opts: BooksReportOptions, appCurrency: string): Promise<BooksReportData> {
   const ledgers = ledgersInScope(await listLedgers(), opts);
   const names = await loadNames();
   const subParent = await subcategoryParents(opts.subcategoryIds);
-  const empty = { opts, currency, ledgers, entries: [], opening: 0, names, transfersLeftOut: 0, subParent };
+  const codes = (list: { currency: string }[]) => sumByCurrency(list, appCurrency, () => 0).map(c => c.currency);
+  const empty = { opts, currencies: codes(ledgers).slice(0, 1), ledgers, entries: [], opening: 0, names, transfersLeftOut: 0, subParent };
   if (!ledgers.length) return empty;
 
   const lkeys = ledgers.map(key);
@@ -182,7 +203,9 @@ export async function loadBooksReport(opts: BooksReportOptions, currency: string
     );
     opening = Number(r[0]?.b ?? 0);
   }
-  return { opts, currency, ledgers, entries, opening, names, transfersLeftOut, subParent };
+  // Only currencies with entries; with none, the one of the books / wallets asked for.
+  const currencies = entries.length ? codes(entries) : empty.currencies;
+  return { opts, currencies, ledgers, entries, opening, names, transfersLeftOut, subParent };
 }
 
 async function subcategoryParents(ids: string[]): Promise<Record<string, string>> {
@@ -301,7 +324,11 @@ export function filterLines(d: BooksReportData): string[] {
   if (o.firmIds.length) lines.push(`Firm: ${list(o.firmIds, n.firms)}`);
   if (o.personIds.length) lines.push(`Person: ${list(o.personIds, n.people)}`);
   if (o.search.trim()) lines.push(`Search: "${o.search.trim()}"`);
-  lines.push(`Amounts in ${currencySign(d.currency)}`);
+  lines.push(
+    d.currencies.length > 1
+      ? `Amounts in ${d.currencies.map(currencyLabel).join(', ')}: totals are separate for each currency, nothing is converted`
+      : `Amounts in ${currencySign(d.currencies[0])}`,
+  );
   if (d.transfersLeftOut) {
     lines.push('Money moved between the books / wallets in this report (e.g. a book funding its wallet) is left out, so it is not counted twice.');
   }
@@ -319,6 +346,21 @@ export function reportTitle(d: BooksReportData): string {
 // ---------------------------------------------------------------- PDF
 
 export function buildBooksDoc(d: BooksReportData): ReportDoc {
+  const parts = splitByCurrency(d);
+  if (parts.length > 1) {
+    const docs = parts.map(buildBooksDoc);
+    return {
+      ...docs[0],
+      info: filterLines(d),
+      stats: undefined,
+      tables: [
+        currencyTable(parts),
+        ...docs.flatMap((x, i) =>
+          x.tables.map(t => ({ ...t, heading: `${currencyLabel(parts[i].currencies[0])}  ·  ${t.heading ?? ''}` })),
+        ),
+      ],
+    };
+  }
   const L = booksLayout(d);
   const columns: DocColumn[] = [
     { title: 'Sl', width: 4, align: 'right' },
@@ -415,6 +457,31 @@ export function buildBooksDoc(d: BooksReportData): ReportDoc {
   };
 }
 
+/** Totals of a report in several currencies: one row each, no grand total. */
+function currencyTable(parts: BooksReportData[]): DocTable {
+  return {
+    heading: 'Totals by currency',
+    columns: [
+      { title: 'Currency', width: 30 },
+      { title: 'Cash in', width: 20, align: 'right' },
+      { title: 'Cash out', width: 20, align: 'right' },
+      { title: 'Net', width: 20, align: 'right' },
+      { title: 'Entries', width: 10, align: 'right' },
+    ],
+    rows: parts.map(p => {
+      const sum = (t: Entry['type']) => p.entries.filter(e => e.type === t).reduce((a, e) => a + e.amount, 0);
+      const net = sum('in') - sum('out');
+      return [
+        cell(currencyLabel(p.currencies[0]), { bold: true }),
+        cell(money(sum('in')), { tone: 'in' }),
+        cell(money(sum('out')), { tone: 'out' }),
+        cell(money(net), { tone: net < 0 ? 'out' : undefined }),
+        cell(p.entries.length),
+      ];
+    }),
+  };
+}
+
 function breakdownTable(d: BooksReportData, mode: 'both' | 'sub'): DocTable {
   type Row = { in: number; out: number; subs: Map<string, { in: number; out: number }> };
   const by = new Map<string, Row>();
@@ -469,11 +536,12 @@ function linkedText(e: Entry): string {
 }
 
 export function buildBooksSheets(d: BooksReportData): XSheet[] {
+  const many = d.currencies.length > 1; // then: a Currency column, and totals for each currency
   const entries: XSheet = {
     name: 'Entries',
-    widths: [6, 12, 7, 22, 8, 10, 18, 18, 20, 18, 30, 13, 13, 18],
+    widths: [6, 12, 7, 22, 8, 10, 18, 18, 20, 18, 30, ...(many ? [10] : []), 13, 13, 18],
     rows: [
-      ['Sl', 'Date', 'Time', 'Book / Wallet', 'Kind', 'Type', 'Category', 'Sub-category', 'Firm', 'Person', 'Note', 'Cash in', 'Cash out', 'Linked'],
+      ['Sl', 'Date', 'Time', 'Book / Wallet', 'Kind', 'Type', 'Category', 'Sub-category', 'Firm', 'Person', 'Note', ...(many ? ['Currency'] : []), 'Cash in', 'Cash out', 'Linked'],
       ...d.entries.map((e, i): (XCell | string | number | Date | null)[] => [
         { v: i + 1, s: 'int' },
         new Date(e.at),
@@ -486,6 +554,7 @@ export function buildBooksSheets(d: BooksReportData): XSheet[] {
         e.firmName ?? '',
         e.personName ?? '',
         { v: e.note ?? '', s: e.note?.includes('\n') ? 'wrap' : 'text' },
+        ...(many ? [e.currency] : []),
         xMoney(e.type === 'in' ? e.amount : 0),
         xMoney(e.type === 'out' ? e.amount : 0),
         linkedText(e),
@@ -498,44 +567,48 @@ export function buildBooksSheets(d: BooksReportData): XSheet[] {
     totals.rows.push([{ v: title, s: 'bold' }]);
     totals.rows.push(cols.map(c => ({ v: c, s: 'head' as const })));
   };
-  const sumBy = (fn: (e: ReportEntry) => string) => {
-    const m = new Map<string, { in: number; out: number; n: number }>();
-    for (const e of d.entries) {
-      const k = fn(e);
-      if (!m.has(k)) m.set(k, { in: 0, out: 0, n: 0 });
-      const r = m.get(k)!;
-      if (e.type === 'in') r.in += e.amount;
-      else r.out += e.amount;
-      r.n++;
+  splitByCurrency(d).forEach((p, i) => {
+    const tag = many ? ` (${p.currencies[0]})` : '';
+    if (i) totals.rows.push([], []);
+    const sumBy = (fn: (e: ReportEntry) => string) => {
+      const m = new Map<string, { in: number; out: number; n: number }>();
+      for (const e of p.entries) {
+        const k = fn(e);
+        if (!m.has(k)) m.set(k, { in: 0, out: 0, n: 0 });
+        const r = m.get(k)!;
+        if (e.type === 'in') r.in += e.amount;
+        else r.out += e.amount;
+        r.n++;
+      }
+      return [...m.entries()].sort((a, b) => b[1].out + b[1].in - (a[1].out + a[1].in));
+    };
+    const line = (a: string, b: string, r: { in: number; out: number; n: number }) => [
+      a,
+      b,
+      xMoney(r.in, true),
+      xMoney(r.out, true),
+      xMoney(r.in - r.out, true),
+      { v: r.n, s: 'int' as const },
+    ];
+    const all = p.entries.reduce(
+      (a, e) => ({ in: a.in + (e.type === 'in' ? e.amount : 0), out: a.out + (e.type === 'out' ? e.amount : 0), n: a.n + 1 }),
+      { in: 0, out: 0, n: 0 },
+    );
+    head(`Overall${tag}`, ['', '', 'Cash in', 'Cash out', 'Net', 'Entries']);
+    totals.rows.push(line('All entries', '', all));
+    totals.rows.push([]);
+    head(`By category${tag}`, ['Category', 'Sub-category', 'Cash in', 'Cash out', 'Net', 'Entries']);
+    for (const [k, r] of sumBy(e => `${e.categoryName ?? 'No category'}\u0000${e.subcategoryName ?? ''}`)) {
+      const [c, s] = k.split('\u0000');
+      totals.rows.push(line(c, s, r));
     }
-    return [...m.entries()].sort((a, b) => b[1].out + b[1].in - (a[1].out + a[1].in));
-  };
-  const line = (a: string, b: string, r: { in: number; out: number; n: number }) => [
-    a,
-    b,
-    xMoney(r.in, true),
-    xMoney(r.out, true),
-    xMoney(r.in - r.out, true),
-    { v: r.n, s: 'int' as const },
-  ];
-  const all = d.entries.reduce(
-    (a, e) => ({ in: a.in + (e.type === 'in' ? e.amount : 0), out: a.out + (e.type === 'out' ? e.amount : 0), n: a.n + 1 }),
-    { in: 0, out: 0, n: 0 },
-  );
-  head('Overall', ['', '', 'Cash in', 'Cash out', 'Net', 'Entries']);
-  totals.rows.push(line('All entries', '', all));
-  totals.rows.push([]);
-  head('By category', ['Category', 'Sub-category', 'Cash in', 'Cash out', 'Net', 'Entries']);
-  for (const [k, r] of sumBy(e => `${e.categoryName ?? 'No category'}\u0000${e.subcategoryName ?? ''}`)) {
-    const [c, s] = k.split('\u0000');
-    totals.rows.push(line(c, s, r));
-  }
-  totals.rows.push([]);
-  head('By firm', ['Firm', '', 'Cash in', 'Cash out', 'Net', 'Entries']);
-  for (const [k, r] of sumBy(e => e.firmName ?? 'No firm')) totals.rows.push(line(k, '', r));
-  totals.rows.push([]);
-  head('By person', ['Person', '', 'Cash in', 'Cash out', 'Net', 'Entries']);
-  for (const [k, r] of sumBy(e => e.personName ?? 'No person')) totals.rows.push(line(k, '', r));
+    totals.rows.push([]);
+    head(`By firm${tag}`, ['Firm', '', 'Cash in', 'Cash out', 'Net', 'Entries']);
+    for (const [k, r] of sumBy(e => e.firmName ?? 'No firm')) totals.rows.push(line(k, '', r));
+    totals.rows.push([]);
+    head(`By person${tag}`, ['Person', '', 'Cash in', 'Cash out', 'Net', 'Entries']);
+    for (const [k, r] of sumBy(e => e.personName ?? 'No person')) totals.rows.push(line(k, '', r));
+  });
 
   const filters: XSheet = {
     name: 'Filters',

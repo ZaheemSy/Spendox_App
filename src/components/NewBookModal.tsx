@@ -4,6 +4,7 @@ import { Text } from './AppText';
 import { createBook } from '../db/repo';
 import { dataChanged } from '../store/useStore';
 import { Button, Field } from './ui';
+import { CurrencyField } from './CurrencyField';
 import { Icon } from './Icon';
 import { useKeyboardLift } from './useKeyboardLift';
 import { colors, radius } from '../theme';
@@ -19,6 +20,7 @@ export function NewBookModal({
   onCreated?: (id: string) => void;
 }) {
   const [name, setName] = useState('');
+  const [currency, setCurrency] = useState<string | null>(null); // null = same as the app
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [shown, setShown] = useState(false);
@@ -26,6 +28,7 @@ export function NewBookModal({
     setShown(visible);
     if (visible) {
       setName('');
+      setCurrency(null);
       setError(null);
       setSaving(false);
     }
@@ -37,7 +40,7 @@ export function NewBookModal({
     if (!name.trim()) return setError('Give the book a name');
     setSaving(true);
     try {
-      const id = await createBook(name);
+      const id = await createBook(name, currency);
       await dataChanged();
       onClose();
       onCreated?.(id);
@@ -83,9 +86,10 @@ export function NewBookModal({
             returnKeyType="done"
             onSubmitEditing={save}
           />
+          <CurrencyField title="Book currency" value={currency} onChange={setCurrency} />
           <Text style={s.hint}>
-            The book gets its own wallet. Cash in and cash out in the book are
-            added to or taken from your bank account.
+            The book gets its own wallet, in the same currency. Cash in and cash
+            out in the book are added to or taken from your bank account.
           </Text>
           {error ? <Text style={s.error}>{error}</Text> : null}
           <Button

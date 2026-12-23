@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { byRecent, listBooks } from '../db/repo';
+import { sumByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { Card, Empty, matches, Screen, SearchBar } from '../components/ui';
 import { Icon } from '../components/Icon';
@@ -21,7 +22,7 @@ export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
   const [adding, setAdding] = useState(false);
   const all = byRecent(books ?? []);
   const list = all.filter(b => matches(b.name, q));
-  const balance = all.reduce((t, b) => t + b.balance, 0);
+  const balances = sumByCurrency(all, currency, b => b.balance);
 
   return (
     <View style={{ flex: 1 }}>
@@ -32,7 +33,13 @@ export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
             <Text style={s.summaryLabel}>
               {all.length} book{all.length === 1 ? '' : 's'}  ·  total balance
             </Text>
-            <Text style={[s.summaryAmount, balance < 0 && { color: colors.cashOut }]}>{formatMoney(balance, currency)}</Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              {balances.map(b => (
+                <Text key={b.currency} style={[s.summaryAmount, b.amount < 0 && { color: colors.cashOut }]}>
+                  {formatMoney(b.amount, b.currency)}
+                </Text>
+              ))}
+            </View>
           </View>
         ) : null}
         {all.length > 0 && list.length === 0 ? (
@@ -50,7 +57,7 @@ export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
           </Card>
         ) : null}
         {list.map(b => (
-          <BookCard key={b.id} b={b} currency={currency} onPress={() => navigation.navigate('Book', { id: b.id })} />
+          <BookCard key={b.id} b={b} onPress={() => navigation.navigate('Book', { id: b.id })} />
         ))}
         <View style={{ height: 80 }} />
       </Screen>

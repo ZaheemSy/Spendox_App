@@ -14,7 +14,7 @@ import {
 } from '../db/kanks';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Button, Card, Field, Loading, Screen } from '../components/ui';
-import { DateField, dayToISO } from '../components/DateField';
+import { DateField, dayToISO, keepTime } from '../components/DateField';
 import { Icon } from '../components/Icon';
 import { SlidingTabs } from '../components/SlidingTabs';
 import { KANK_LABEL } from './KankPersonScreen';
@@ -377,18 +377,6 @@ export function KankTxnScreen({ route, navigation }: RootScreenProps<'KankTxn'>)
       {editId ? <Button title="Delete entry" icon="trash" kind="danger" onPress={remove} style={{ marginTop: 10 }} /> : null}
     </Screen>
   );
-}
-
-function isSameDay(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-}
-
-/** Editing without changing the day keeps the original time. */
-function keepTime(day: Date, originalISO: string): string {
-  if (!originalISO) return dayToISO(day);
-  const o = new Date(originalISO);
-  if (!isSameDay(o, day)) return dayToISO(day);
-  return originalISO;
 }
 
 const s = StyleSheet.create({

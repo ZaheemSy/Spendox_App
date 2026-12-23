@@ -11,13 +11,11 @@ import { Icon } from './Icon';
 
 export function EntryRow({
   e,
-  currency,
   onPress,
   context,
   returned,
 }: {
   e: Entry;
-  currency: string;
   onPress?: () => void;
   /** Extra label, e.g. the book name on the home screen */
   context?: string;
@@ -60,7 +58,7 @@ export function EntryRow({
             <View style={[s.tag, { backgroundColor: colors.cashInSoft }]}>
               <Icon name="rotate-ccw" size={11} color={colors.cashIn} />
               <Text style={[s.tagText, { color: colors.cashIn }]}>
-                {returned ? `Returned ${formatMoney(returned, currency)}` : 'Returned'}
+                {returned ? `Returned ${formatMoney(returned, e.currency)}` : 'Returned'}
               </Text>
             </View>
           ) : null}
@@ -74,7 +72,7 @@ export function EntryRow({
       </View>
       <Text style={[s.amount, { color: isIn ? colors.cashIn : colors.cashOut }]}>
         {isIn ? '+' : '-'}
-        {formatMoney(e.amount, currency)}
+        {formatMoney(e.amount, e.currency)}
       </Text>
     </Pressable>
   );

@@ -33,6 +33,8 @@ export type RootStackParamList = {
     | {
         type?: 'in' | 'out';
         period?: import('../utils/period').Period;
+        /** Shown one currency at a time; default the app's (or the first one used). */
+        currency?: string;
         categoryId?: string;
         subcategoryId?: string;
         firmId?: string;

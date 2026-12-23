@@ -15,6 +15,12 @@ export function dayToISO(day: Date): string {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).toISOString();
 }
 
+/** For edits: picking the same day again keeps the original time. */
+export function keepTime(day: Date, originalISO: string): string {
+  if (originalISO && startOfDay(new Date(originalISO)).getTime() === startOfDay(day).getTime()) return originalISO;
+  return dayToISO(day);
+}
+
 /** Date with a calendar pop-up and Today / Yesterday shortcuts. `optional` dates can be cleared with the ✕. */
 export function DateField({
   label,
@@ -114,7 +120,7 @@ export function CalendarModal({
   const first = (month.getDay() + 6) % 7;
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
-  while (cells.length % 7) cells.push(null);
+  while (cells.length < 42) cells.push(null); // always 6 weeks, so the box keeps its height and the arrows stay put
   const today = startOfDay().getTime();
   const picked = startOfDay(value).getTime();
   const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));

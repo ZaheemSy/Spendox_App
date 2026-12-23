@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from './AppText';
 import { ensureParty, listParties, partiesUsedWith, PARTY_LABEL, PartyKind } from '../db/parties';
@@ -18,12 +18,15 @@ export function PartyPicker({
   onChange,
   categoryId = null,
   subcategoryId = null,
+  openSignal = 0,
 }: {
   kind: PartyKind;
   value: string | null;
   onChange: (id: string | null) => void;
   categoryId?: string | null;
   subcategoryId?: string | null;
+  /** Raise it to open the list from outside (Favourites > New firm). */
+  openSignal?: number;
 }) {
   const L = PARTY_LABEL[kind];
   const all = useLiveQuery(() => listParties(kind), [kind]);
@@ -39,6 +42,9 @@ export function PartyPicker({
       : undefined,
   );
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (openSignal > 0) setOpen(true);
+  }, [openSignal]);
   // Keeps the sheet (and the name being typed) above the keyboard on phones where the pop-up does not shrink.
   const lift = useKeyboardLift(open);
   const [q, setQ] = useState('');

@@ -23,7 +23,7 @@ export function MonthsScreen({ navigation }: RootScreenProps<'Months'>) {
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
   const months = ymList(from, to);
   const data = useLiveQuery(
-    () => Promise.all(months.map(async ym => ({ ym, ...(await booksTotals(ymRange(ym).from, ymRange(ym).to)) }))),
+    () => Promise.all(months.map(async ym => ({ ym, totals: await booksTotals(ymRange(ym).from, ymRange(ym).to) }))),
     [from, to],
   );
 
@@ -56,8 +56,7 @@ export function MonthsScreen({ navigation }: RootScreenProps<'Months'>) {
         <MonthCard
           key={m.ym}
           title={ymLabel(m.ym)}
-          totalIn={m.totalIn}
-          totalOut={m.totalOut}
+          totals={m.totals}
           currency={currency}
           empty="No entries"
           onPress={() => navigation.navigate('MonthBooks', { ym: m.ym })}
@@ -170,7 +169,7 @@ export function MonthBooksScreen({ route, navigation }: RootScreenProps<'MonthBo
   if (!books || !totals) return <Loading />;
   return (
     <Screen>
-      <MonthCard totalIn={totals.totalIn} totalOut={totals.totalOut} currency={currency} empty="No entries" />
+      <MonthCard totals={totals} currency={currency} empty="No entries" />
       {books.length === 0 ? (
         <Card>
           <Empty icon="book-open" title="No entries this month" text={`No book has cash in or cash out in ${ymLabel(ym)}.`} />
@@ -191,14 +190,14 @@ export function MonthBooksScreen({ route, navigation }: RootScreenProps<'MonthBo
                 {b.name}
               </Text>
               <Text style={s.bookSub} numberOfLines={1}>
-                <Text style={{ color: colors.cashIn }}>In {formatMoney(b.totalIn, currency)}</Text>
+                <Text style={{ color: colors.cashIn }}>In {formatMoney(b.totalIn, b.currency)}</Text>
                 {'  ·  '}
-                <Text style={{ color: colors.cashOut }}>Out {formatMoney(b.totalOut, currency)}</Text>
+                <Text style={{ color: colors.cashOut }}>Out {formatMoney(b.totalOut, b.currency)}</Text>
               </Text>
               <Text style={s.bookSub}>
                 {b.count} entr{b.count === 1 ? 'y' : 'ies'}  ·  Net{' '}
                 <Text style={{ color: net < 0 ? colors.cashOut : colors.cashIn, fontWeight: '800' }}>
-                  {formatMoney(net, currency)}
+                  {formatMoney(net, b.currency)}
                 </Text>
               </Text>
             </View>

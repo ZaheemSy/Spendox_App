@@ -9,7 +9,7 @@ export interface Executor {
 
 type Db = ReturnType<typeof open>;
 
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 export const DB_NAME = 'zaimspend.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
@@ -619,6 +619,15 @@ async function migrate() {
     // v17: Tasks (groups of to-do lists, tasks nested to any depth).
     await transaction(async tx => {
       for (const sql of SCHEMA_V17_TASKS) await tx.execute(sql);
+    });
+  }
+  if (current < 18) {
+    // v18: a book / independent wallet can have its own currency (NULL = the app's). See db/currency.ts.
+    // logs.currency is only filled when the book / wallet is deleted; until then the log shows its current one.
+    await transaction(async tx => {
+      await addColumnIfMissing(tx, 'books', 'currency', 'TEXT');
+      await addColumnIfMissing(tx, 'petty_wallets', 'currency', 'TEXT');
+      await addColumnIfMissing(tx, 'logs', 'currency', 'TEXT');
     });
   }
   if (current < SCHEMA_VERSION) {
