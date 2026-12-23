@@ -14,7 +14,7 @@ import { initDb } from './db/database';
 import { syncAllKankExtras } from './db/kanks';
 import { useStore } from './store/useStore';
 import { updateWidget } from './widget/updateWidget';
-import { INCOMING_FILE_EVENT, ZaimNative, zaimEvents } from './native/ZaimNative';
+import { INCOMING_FILE_EVENT, SpendoxNative, spendoxEvents } from './native/SpendoxNative';
 import { colors } from './theme';
 import type { RootStackParamList, TabParamList } from './navigation/types';
 import { TabBar } from './components/TabBar';
@@ -66,9 +66,9 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
-/** zaimspend://app/home, /petty, /bank, /add ... */
+/** spendox://app/home, /petty, /bank, /add ... */
 const linking: LinkingOptions<RootStackParamList> = {
-  prefixes: ['zaimspend://app'],
+  prefixes: ['spendox://app'],
   config: {
     screens: {
       Tabs: { screens: { Home: 'home', Managers: 'managers', Bank: 'bank', Settings: 'settings' } },
@@ -140,7 +140,7 @@ function useIncomingBackupFiles(ready: boolean) {
   useEffect(() => {
     if (!ready) return;
     const check = async () => {
-      const uri = await ZaimNative.consumeIncomingFile().catch(() => null);
+      const uri = await SpendoxNative.consumeIncomingFile().catch(() => null);
       if (!uri) return;
       const go = (tries = 0) => {
         if (!navigationRef.isReady()) {
@@ -154,7 +154,7 @@ function useIncomingBackupFiles(ready: boolean) {
       go();
     };
     check();
-    const sub = zaimEvents?.addListener(INCOMING_FILE_EVENT, () => check());
+    const sub = spendoxEvents?.addListener(INCOMING_FILE_EVENT, () => check());
     const app = AppState.addEventListener('change', s => {
       if (s === 'active') {
         checkActivation();

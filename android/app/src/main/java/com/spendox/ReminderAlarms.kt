@@ -1,4 +1,4 @@
-package com.zaimspend
+package com.spendox
 
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -23,8 +23,8 @@ import org.json.JSONArray
  * (alarms are lost on reboot). Each alarm is a broadcast to [ReminderReceiver], which shows the notification.
  */
 object ReminderAlarms {
-  const val CHANNEL_ID = "zaim_reminders"
-  private const val PREFS = "zaimspend_reminders"
+  const val CHANNEL_ID = "spendox_reminders"
+  private const val PREFS = "spendox_reminders"
   private const val KEY_LIST = "alarms"
   private const val KEY_COUNT = "count"
   private const val REQ_BASE = 9000
@@ -42,7 +42,7 @@ object ReminderAlarms {
 
   private fun pending(ctx: Context, index: Int, title: String?, body: String?, nid: Int, flags: Int): PendingIntent? {
     val intent = Intent(ctx, ReminderReceiver::class.java).apply {
-      action = "com.zaimspend.REMINDER_$index"
+      action = "com.spendox.REMINDER_$index"
       if (title != null) putExtra(EXTRA_TITLE, title)
       if (body != null) putExtra(EXTRA_BODY, body)
       putExtra(EXTRA_NID, nid)
@@ -125,7 +125,7 @@ object ReminderAlarms {
     val nmc = NotificationManagerCompat.from(ctx)
     if (!nmc.areNotificationsEnabled()) return
     // Tap: open the Reminders page.
-    val open = Intent(Intent.ACTION_VIEW, Uri.parse("zaimspend://app/reminders")).apply {
+    val open = Intent(Intent.ACTION_VIEW, Uri.parse("spendox://app/reminders")).apply {
       setClass(ctx, MainActivity::class.java)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }

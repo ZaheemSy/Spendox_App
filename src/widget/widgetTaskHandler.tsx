@@ -1,6 +1,6 @@
 import React from 'react';
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
-import { ZaimWidget } from './ZaimWidget';
+import { SpendoxWidget } from './SpendoxWidget';
 import { loadWidgetData } from './widgetData';
 
 /**
@@ -13,7 +13,7 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED': {
       const data = await loadWidgetData();
-      props.renderWidget(<ZaimWidget data={data} width={props.widgetInfo.width} />);
+      props.renderWidget(<SpendoxWidget data={data} width={props.widgetInfo.width} />);
       break;
     }
     default:

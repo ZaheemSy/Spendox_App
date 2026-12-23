@@ -1,6 +1,6 @@
 /**
- * ZaimSpend entry point.
- *  - "ZaimSpend" : main app (MainActivity)
+ * Spendox entry point.
+ *  - "Spendox" : main app (MainActivity)
  *  - "QuickAdd"  : small popup opened from the home-screen widget (QuickAddActivity)
  *  - widget task handler: renders the home-screen widget, even when the app is closed
  */

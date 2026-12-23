@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { useFocusEffect } from '@react-navigation/native';
-import { BackupFileInfo, BackupFolder, ZaimNative } from '../native/ZaimNative';
+import { BackupFileInfo, BackupFolder, SpendoxNative } from '../native/SpendoxNative';
 import { backupNow, BackupPayload, formatBytes, readBackupFile, restoreBackup, BACKUP_FOLDER_NAME } from '../backup/backup';
 import { getMeta, hasAnyData, setMeta } from '../db/repo';
 import { dataChanged, useLiveQuery } from '../store/useStore';
@@ -22,9 +22,9 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
 
   const refresh = useCallback(async () => {
     try {
-      const f = await ZaimNative.getBackupFolder();
+      const f = await SpendoxNative.getBackupFolder();
       setFolder(f);
-      setFiles(f ? await ZaimNative.listBackups() : []);
+      setFiles(f ? await SpendoxNative.listBackups() : []);
     } catch (e: any) {
       setFolder(null);
       console.warn(e);
@@ -50,10 +50,10 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
 
   const chooseFolder = async (): Promise<BackupFolder | null> => {
     try {
-      const f = await ZaimNative.pickBackupFolder();
+      const f = await SpendoxNative.pickBackupFolder();
       if (f) {
         setFolder(f);
-        setFiles(await ZaimNative.listBackups());
+        setFiles(await SpendoxNative.listBackups());
       }
       return f;
     } catch (e: any) {
@@ -85,7 +85,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
   };
 
   const share = (file: BackupFileInfo) => {
-    ZaimNative.shareFile(file.uri, 'Share Spendox backup').catch(e =>
+    SpendoxNative.shareFile(file.uri, 'Share Spendox backup').catch(e =>
       Alert.alert('Could not share', e?.message ?? String(e)),
     );
   };
@@ -97,7 +97,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
-          await ZaimNative.deleteFile(file.uri).catch(() => false);
+          await SpendoxNative.deleteFile(file.uri).catch(() => false);
           refresh();
         },
       },
@@ -164,7 +164,7 @@ export function BackupScreen({ route, navigation }: RootScreenProps<'Backup'>) {
 
   const restoreOtherFile = async () => {
     try {
-      const uri = await ZaimNative.pickBackupFile();
+      const uri = await SpendoxNative.pickBackupFile();
       if (uri) confirmRestoreFromUri(uri);
     } catch (e: any) {
       Alert.alert('Could not open file', e?.message ?? String(e));

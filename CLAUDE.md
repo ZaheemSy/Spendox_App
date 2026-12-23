@@ -2,10 +2,11 @@
 
 Read this first, and **`SHORTCUTS.md`** (the user's message shortcuts: `>>>>`, `>>`, `-??`, `[[]]`). Next planned work is in **`EXPORT_PLAN.md`** (PDF / Excel reports). Read it fully before starting on reports.
 
-**Name:** the app is called **Spendox** in everything the user sees (launcher label `strings.xml` `app_name`, `app.json`
-`displayName`, widget, Settings, Backup text, PDF). Internal names stay `zaimspend` / `ZaimSpend` on purpose and must not
-be renamed: package `com.zaimspend` (else no update over old installs), `app.json` `name` / `getMainComponentName`, deep
-link scheme `zaimspend://`, DB file, backup folder `zaimspend-backup`, backup marker `app: 'zaimspend'`, activation hash prefix.
+**Name:** the app is called **Spendox** everywhere, the project **Spendox_App**. Until 24 Dec 2026 the internal names were
+`zaimspend` / `ZaimSpend` (package `com.zaimspend`); now package `com.spendox`, `app.json` `name` = `getMainComponentName` = `Spendox`,
+deep links `spendox://`, DB `spendox.sqlite`, backup folder `spendox-backup`, backup marker `app: 'spendox'`. It is a **new app** for
+phones: it does not update an old `com.zaimspend` install; data moves over with a backup file. Two old names stay **on purpose**:
+`OLD_APP_MARKER` in `backup.ts` (old backups still restore) and the `zaimspend:` prefix in `codeHash()` (changing it kills all shared codes).
 Logo: `src/assets/spendox-logo.png` (transparent copy made from `Spendox Logo with Yellow Crown.png`, which has a black
 background). Splash animation: `src/assets/lottie/spendox_logo_reveal.json`.
 
@@ -104,7 +105,7 @@ Main ideas:
 - **Backup / restore**: JSON file in a user-chosen folder (`src/backup/backup.ts`); restore makes the phone an exact copy.
   Every table must be in `COLUMNS` / `TABLES` in `repo.ts` (insert order = parents first) or it will be lost on restore.
 - Android home-screen **widget** and a **quick-add** popup activity (`src/widget`, `src/quickadd`, native code in
-  `android/app/src/main/java/com/zaimspend`).
+  `android/app/src/main/java/com/spendox`).
 
 - **Go Dutch** (v14, `src/db/dutch.ts`, math in `src/dutch/calc.ts`, spec was "Go Dutch Feature Spec"): **groups** (UI word "Group",
   any name: trip, dinner, flat) of people sharing costs. Members = "Me" (`is_me`) + people from the shared People list
@@ -134,7 +135,7 @@ Main ideas:
   needed), pink header stub, tear lines with notches, who pays whom, already paid, each person, expenses, barcode on the last
   page (compact ending without barcode if it would need a page of its own). Rows are never cut; a section that runs on repeats
   "TITLE (continued)" (+ the Each person column header). The page previews every page in the app via native `renderPdfPages`
-  (PdfRenderer → PNGs in cache/preview, `ZaimNativeModule.kt`; native changes need a rebuild); Share PDF / Open PDF.
+  (PdfRenderer → PNGs in cache/preview, `SpendoxNativeModule.kt`; native changes need a rebuild); Share PDF / Open PDF.
   **Fair rounding**: `splitAmounts` / `allocate` give leftover fils to the largest remainders (tie: payer, then list order);
   group-split expenses are allocated on the running total oldest-first (`groupPartsAll`), so each person's total share is
   within 1 fil of exact (one expense's "your part" may differ by a fil). Accent colour pink. Tests: `__tests__/dutch.test.ts`.
@@ -208,7 +209,7 @@ Main ideas:
   Book + wallet; wallet header icon: that wallet only; from a book / wallet only the categories, firms, people used there; no report rows in Settings on purpose; Category / Firm / Person = `components/PickSome.tsx`: 4 chips + **All** button → searchable multi-select sheet) and `KanksReportScreen` (Kanks header icon, person page).
   The PDF uses standard Helvetica, so only Latin text prints (other characters become "?").
 - **App icon and splash** come from `design/`: `make_icons.py` turns `app-icon-source.png` (full picture: golden crown on purple glow; the picture is the
-  adaptive background layer, purple mirrored out to the edges, foreground empty) into the Android `mipmap-*` icons; `make_splash.py` turns `src/assets/logo.png` (the "Zaimspend" wordmark) into `drawable-*/splash_icon.png`
+  adaptive background layer, purple mirrored out to the edges, foreground empty) into the Android `mipmap-*` icons; `make_splash.py` turns `src/assets/logo.png` (the old "Zaimspend" wordmark) into `drawable-*/splash_icon.png`
   and the website line `splash_url.png` (www.zaheem.is-a.dev). Native splash = background + website at the bottom only (no logo, Android 12+ uses the empty icon `drawable/splash_empty.xml`; `splash_icon` is no longer used):
   `res/drawable/splash_background.xml`, themes in `res/values/styles.xml` and `res/values-v31/styles.xml` (Android 12+ system
   splash, website as `windowSplashScreenBrandingImage`), then the JS **animated splash** `components/AnimatedSplash.tsx` (Lottie, `lottie-react-native`, file `src/assets/lottie/spendox_logo_reveal.json`, same background + website line) plays once over the app and fades out when it has finished and the database is open. Resource changes need a rebuild.
@@ -248,13 +249,13 @@ Main ideas:
 - Tests: `npx jest`. Data tests run against real in-memory SQLite (`node:sqlite` mock at the top of each test file):
   `__tests__/ledger.test.ts`, `migration.test.ts`, `kanks.test.ts`, `managers.test.ts`, `dutch.test.ts`, `tasks.test.ts`, `currency.test.ts`. Add tests for new data logic.
   `__tests__/App.test.tsx` **fails to run because of an old Jest setup problem** (not caused by recent work); ignore it unless asked.
-- Native module (`ZaimNativeModule.kt`) also has `writeCacheFile`, `writeReportFile`, `shareUri`, `openUri`, `renderPdfPages` (FileProvider
-  `${applicationId}.files`, `res/xml/zaim_file_paths.xml`).
+- Native module (`SpendoxNativeModule.kt`) also has `writeCacheFile`, `writeReportFile`, `shareUri`, `openUri`, `renderPdfPages` (FileProvider
+  `${applicationId}.files`, `res/xml/spendox_file_paths.xml`).
 - Real app: an Android emulator is usually running (`adb devices`) with Metro on port 8081. JS-only changes:
-  `adb shell am force-stop com.zaimspend && adb shell monkey -p com.zaimspend -c android.intent.category.LAUNCHER 1`, then
+  `adb shell am force-stop com.spendox && adb shell monkey -p com.spendox -c android.intent.category.LAUNCHER 1`, then
   screenshot with `adb exec-out screencap -p > <scratchpad>/x.png` and look at it. **Native (Kotlin) changes need a rebuild**
   (`npx react-native run-android`).
-- Git: branch `main`, remote `origin` = https://github.com/ZaheemSy/zaimspend.git. Commit / push only when the user asks.
+- Git: branch `main`, remote `origin` = https://github.com/ZaheemSy/Spendox_App.git. Commit / push only when the user asks.
 
 ## Working with the user
 

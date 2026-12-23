@@ -29,6 +29,7 @@ const CODES: Record<string, CodeInfo> = {
 
 /** 53-bit string hash (cyrb53) of the salted code, as 14 hex characters. */
 export function codeHash(code: string): string {
+  // The app's old name: part of every hash in CODES, changing it kills all shared codes.
   const str = 'zaimspend:' + code;
   let h1 = 0xdeadbeef ^ 7;
   let h2 = 0x41c6ce57 ^ 7;

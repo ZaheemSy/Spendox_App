@@ -26,14 +26,14 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
-        <!-- ZaimSpend: deep links zaimspend://app/... -->
+        <!-- Spendox: deep links spendox://app/... -->
         <intent-filter>
           <action android:name="android.intent.action.VIEW" />
           <category android:name="android.intent.category.DEFAULT" />
           <category android:name="android.intent.category.BROWSABLE" />
-          <data android:scheme="zaimspend" android:host="app" />
+          <data android:scheme="spendox" android:host="app" />
         </intent-filter>
-        <!-- ZaimSpend: "Open with ZaimSpend" for backup .json files (WhatsApp, Files) -->
+        <!-- Spendox: "Open with Spendox" for backup .json files (WhatsApp, Files) -->
         <intent-filter>
           <action android:name="android.intent.action.VIEW" />
           <category android:name="android.intent.category.DEFAULT" />
@@ -47,10 +47,10 @@
         </intent-filter>
       </activity>
     
-      <!-- ZaimSpend: quick-add popup opened from the widget -->
+      <!-- Spendox: quick-add popup opened from the widget -->
       <activity
         android:name=".QuickAddActivity"
-        android:theme="@style/ZaimQuickAddTheme"
+        android:theme="@style/SpendoxQuickAddTheme"
         android:exported="true"
         android:taskAffinity=""
         android:excludeFromRecents="true"
@@ -62,21 +62,21 @@
           <action android:name="android.intent.action.VIEW" />
           <category android:name="android.intent.category.DEFAULT" />
           <category android:name="android.intent.category.BROWSABLE" />
-          <data android:scheme="zaimspend" android:host="quick-add" />
+          <data android:scheme="spendox" android:host="quick-add" />
         </intent-filter>
       </activity>
 
-      <!-- ZaimSpend: home-screen widget -->
+      <!-- Spendox: home-screen widget -->
       <receiver
-        android:name=".ZaimWidget"
+        android:name=".SpendoxWidget"
         android:exported="false"
-        android:label="@string/zaim_widget_label">
+        android:label="@string/spendox_widget_label">
         <intent-filter>
           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
         </intent-filter>
         <meta-data
           android:name="android.appwidget.provider"
-          android:resource="@xml/widgetprovider_zaim" />
+          android:resource="@xml/widgetprovider_spendox" />
       </receiver>
 
       <!-- Payment reminders: the alarm itself, and setting the alarms again after a restart / update. -->
@@ -97,7 +97,7 @@
           android:grantUriPermissions="true">
         <meta-data
             android:name="android.support.FILE_PROVIDER_PATHS"
-            android:resource="@xml/zaim_file_paths" />
+            android:resource="@xml/spendox_file_paths" />
       </provider>
     </application>
 </manifest>

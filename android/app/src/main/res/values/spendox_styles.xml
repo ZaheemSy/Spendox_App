@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Transparent window for the widget's quick-add popup; the dim + card are drawn in JS -->
-    <style name="ZaimQuickAddTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <style name="SpendoxQuickAddTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>

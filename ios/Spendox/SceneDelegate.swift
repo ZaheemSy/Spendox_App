@@ -30,7 +30,7 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     #endif
     
     reactNativeFactory?.startReactNative(
-      withModuleName: "ZaimSpend",
+      withModuleName: "Spendox",
       in: window,
       connectionOptions: connectionOptions
     )

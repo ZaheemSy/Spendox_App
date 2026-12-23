@@ -127,7 +127,7 @@ A column is hidden when **exactly one** value is picked for it; that value goes 
 - Opening balance for a period = sum of signed amounts before the start date (same idea as `signed()` in `repo.ts`).
 - Perse funding lines to leave out: book entries with `category_id = 'cat_petty'` (`PETTY_CATEGORY_ID`) and a `link_id`;
   the bank side is `bank_txns.kind = 'petty'`.
-- Saving / sharing files: the native module (`src/native/ZaimNative.ts`, Kotlin `ZaimNativeModule.kt`) has
+- Saving / sharing files: the native module (`src/native/SpendoxNative.ts`, Kotlin `SpendoxNativeModule.kt`) has
   `writeBackup(name, content)`, which writes **text only** with type `application/json` into the backup folder, and `shareFile(uri, title)`.
   Reports need a way to write **binary** files (`.pdf`, `.xlsx`) with the right type, e.g. a new native method
   `writeFile(name, base64, mimeType)` (to the backup folder or the app cache for sharing). That is a **Kotlin change, so the app must be rebuilt**.
@@ -143,7 +143,7 @@ A column is hidden when **exactly one** value is picked for it; that value goes 
   When one firm and one person are both picked, that column becomes **Note**.
 - Rows that are not grouped by book (several books, grouping by category / firm / person / date only) get the book name in that grey line.
 - Kanks: the statement period only applies to statements; the summary is always as of today.
-- Files are made in the app cache and can be **Open**ed, **Share**d, or **Save**d to `zaimspend-backup/reports`.
+- Files are made in the app cache and can be **Open**ed, **Share**d, or **Save**d to `spendox-backup/reports`.
 
 ## Still to decide
 - **"Works at" on people**: an optional firm on each person (John → QS) that fills in the Firm on a new entry automatically

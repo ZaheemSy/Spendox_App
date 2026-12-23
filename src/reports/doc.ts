@@ -73,7 +73,7 @@ export function money(minor: number): string {
 /** Blank for zero, for in / out columns. */
 export const moneyOrBlank = (minor: number) => (minor ? money(minor) : '');
 
-/** "zaimspend-report-30-11-2026.pdf" style names. */
+/** "spendox-report-30-11-2026.pdf" style names. */
 export function fileName(base: string, ext: 'pdf' | 'xlsx', d = new Date()): string {
   const slug = base
     .toLowerCase()

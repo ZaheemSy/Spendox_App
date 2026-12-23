@@ -1,5 +1,5 @@
 /** Writes a finished report to a file, then open / share / save it (native module). */
-import { ZaimNative } from '../native/ZaimNative';
+import { SpendoxNative } from '../native/SpendoxNative';
 
 export type ReportFormat = 'pdf' | 'xlsx';
 
@@ -17,19 +17,19 @@ export interface ReportFile {
 }
 
 export async function writeReport(name: string, format: ReportFormat, base64: string): Promise<ReportFile> {
-  const uri = await ZaimNative.writeCacheFile(name, base64);
+  const uri = await SpendoxNative.writeCacheFile(name, base64);
   return { name, format, uri, base64 };
 }
 
-export const shareReport = (f: ReportFile) => ZaimNative.shareUri(f.uri, MIME[f.format], f.name);
+export const shareReport = (f: ReportFile) => SpendoxNative.shareUri(f.uri, MIME[f.format], f.name);
 
 /** false when no app on the phone opens this type. */
-export const openReport = (f: ReportFile) => ZaimNative.openUri(f.uri, MIME[f.format]);
+export const openReport = (f: ReportFile) => SpendoxNative.openUri(f.uri, MIME[f.format]);
 
-/** Copies it into zaimspend-backup/reports. Returns where it went. */
+/** Copies it into spendox-backup/reports. Returns where it went. */
 export async function saveReport(f: ReportFile): Promise<string> {
-  const folder = await ZaimNative.getBackupFolder();
+  const folder = await SpendoxNative.getBackupFolder();
   if (!folder) throw new Error('Choose a backup folder first (Settings → Backup & restore).');
-  await ZaimNative.writeReportFile(f.name, f.base64, MIME[f.format]);
+  await SpendoxNative.writeReportFile(f.name, f.base64, MIME[f.format]);
   return `${folder.path}/reports`;
 }

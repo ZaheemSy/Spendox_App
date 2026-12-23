@@ -2,7 +2,7 @@
 <!-- Shown while the app starts: app background + website at the bottom. No logo here: the animated splash
      (src/components/AnimatedSplash.tsx) reveals the logo once JS is running. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/zaim_splash_bg" />
+    <item android:drawable="@color/spendox_splash_bg" />
     <item android:bottom="24dp">
         <bitmap android:gravity="bottom|center_horizontal" android:src="@drawable/splash_url" />
     </item>

@@ -4,7 +4,7 @@ import { Text } from '../components/AppText';
 import { getGroup } from '../db/dutch';
 import { dutchTicketPdf } from '../reports/dutchTicket';
 import { openReport, ReportFile, shareReport, writeReport } from '../reports/exporter';
-import { ZaimNative } from '../native/ZaimNative';
+import { SpendoxNative } from '../native/SpendoxNative';
 import { useStore } from '../store/useStore';
 import { Button, Screen } from '../components/ui';
 import { colors, radius } from '../theme';
@@ -34,7 +34,7 @@ export function DutchShareScreen({ navigation, route }: RootScreenProps<'DutchSh
         const base = `${g.name.replace(/[^\w\- ]+/g, '').trim() || 'Group'} - Go Dutch`;
         const b64 = await dutchTicketPdf(g, currency);
         const file = await writeReport(`${base}.pdf`, 'pdf', b64);
-        const pics = await ZaimNative.renderPdfPages(b64, 'dutch', 2.5);
+        const pics = await SpendoxNative.renderPdfPages(b64, 'dutch', 2.5);
         if (!live) return;
         setPdf(file);
         setPages(pics);

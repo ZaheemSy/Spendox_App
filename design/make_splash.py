@@ -1,4 +1,4 @@
-"""Splash images: the "Zaimspend" wordmark (src/assets/logo.png, same as the Home header) in the middle
+"""Splash images: the old "Zaimspend" wordmark (src/assets/logo.png, same as the Home header) in the middle
 and the website line at the bottom. No icon.
 Usage: python3 design/make_splash.py src/assets/logo.png android/app/src/main/res [preview.png]"""
 import sys, os

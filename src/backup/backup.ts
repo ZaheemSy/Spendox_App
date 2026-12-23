@@ -3,14 +3,17 @@ import { SCHEMA_VERSION } from '../db/database';
 import { convertV1Snapshot, DataSnapshot, exportAll, getMeta, replaceAll } from '../db/repo';
 import { fileStamp, nowISO } from '../utils/date';
 import { syncAllKankExtras } from '../db/kanks';
-import { BackupFileInfo, ZaimNative } from '../native/ZaimNative';
+import { BackupFileInfo, SpendoxNative } from '../native/SpendoxNative';
 
 /** Bump only if the JSON layout changes in a non-compatible way. */
 export const BACKUP_FORMAT = 2;
-export const BACKUP_FOLDER_NAME = 'zaimspend-backup';
+export const BACKUP_FOLDER_NAME = 'spendox-backup';
+
+/** Marker in backups made before the app was renamed (package com.zaimspend): still restored. */
+const OLD_APP_MARKER = 'zaimspend';
 
 export interface BackupPayload {
-  app: 'zaimspend';
+  app: 'spendox';
   format: number;
   schemaVersion: number;
   exportedAt: string;
@@ -23,7 +26,7 @@ export interface BackupPayload {
 export async function buildBackup(): Promise<BackupPayload> {
   const data = await exportAll();
   return {
-    app: 'zaimspend',
+    app: 'spendox',
     format: BACKUP_FORMAT,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: nowISO(),
@@ -38,11 +41,11 @@ export async function buildBackup(): Promise<BackupPayload> {
   };
 }
 
-/** Writes a new JSON backup into the zaimspend-backup folder. */
-export async function backupNow(prefix = 'zaimspend-backup'): Promise<BackupFileInfo> {
+/** Writes a new JSON backup into the spendox-backup folder. */
+export async function backupNow(prefix = 'spendox-backup'): Promise<BackupFileInfo> {
   const payload = await buildBackup();
   const name = `${prefix}-${fileStamp()}.json`;
-  return ZaimNative.writeBackup(name, JSON.stringify(payload));
+  return SpendoxNative.writeBackup(name, JSON.stringify(payload));
 }
 
 export function parseBackup(text: string): BackupPayload {
@@ -52,7 +55,7 @@ export function parseBackup(text: string): BackupPayload {
   } catch {
     throw new Error('This file is not a valid Spendox backup (not JSON).');
   }
-  if (!obj || obj.app !== 'zaimspend' || !obj.data) {
+  if (!obj || (obj.app !== 'spendox' && obj.app !== OLD_APP_MARKER) || !obj.data) {
     throw new Error('This file is not a Spendox backup.');
   }
   if (typeof obj.format !== 'number' || obj.format > BACKUP_FORMAT) {
@@ -73,8 +76,8 @@ export function parseBackup(text: string): BackupPayload {
 export async function restoreBackup(b: BackupPayload, opts: { safetyBackup: boolean }): Promise<void> {
   if (opts.safetyBackup) {
     try {
-      const folder = await ZaimNative.getBackupFolder();
-      if (folder) await backupNow('zaimspend-before-restore');
+      const folder = await SpendoxNative.getBackupFolder();
+      if (folder) await backupNow('spendox-before-restore');
     } catch (e) {
       console.warn('safety backup failed', e);
     }
@@ -85,7 +88,7 @@ export async function restoreBackup(b: BackupPayload, opts: { safetyBackup: bool
 }
 
 export async function readBackupFile(uri: string): Promise<BackupPayload> {
-  const text = await ZaimNative.readTextFile(uri);
+  const text = await SpendoxNative.readTextFile(uri);
   return parseBackup(text);
 }
 

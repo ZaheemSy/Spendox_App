@@ -1,4 +1,4 @@
-package com.zaimspend
+package com.spendox
 
 import android.app.Application
 import com.facebook.react.PackageList
@@ -14,7 +14,7 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
-              add(ZaimNativePackage())
+              add(SpendoxNativePackage())
           // Packages that cannot be autolinked yet can be added manually here, for example:
           // add(MyReactNativePackage())
         },

@@ -1,4 +1,4 @@
-package com.zaimspend
+package com.spendox
 
 import android.app.Activity
 import android.content.ClipData
@@ -24,27 +24,27 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
 
 /**
- * ZaimSpend native helpers:
- *  - Backup folder "zaimspend-backup" in shared storage via Storage Access Framework (SAF).
+ * Spendox native helpers:
+ *  - Backup folder "spendox-backup" in shared storage via Storage Access Framework (SAF).
  *    Files there are NOT deleted when the app is uninstalled.
  *  - Read / write / list / share / delete backup files.
- *  - Receive a backup .json opened from WhatsApp / Files ("Open with ZaimSpend").
+ *  - Receive a backup .json opened from WhatsApp / Files ("Open with Spendox").
  *  - Close the quick-add popup activity.
  *
  * Why SAF and not a plain file path: since Android 11 an app can't freely write to shared folders,
  * and after a reinstall it can't read files it created before. With SAF the user grants the folder once
- * (picker opens directly at Documents/zaimspend-backup) and the permission is kept across reboots.
+ * (picker opens directly at Documents/spendox-backup) and the permission is kept across reboots.
  */
-class ZaimNativeModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
+class SpendoxNativeModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
 
   companion object {
-    const val NAME = "ZaimNative"
+    const val NAME = "SpendoxNative"
     private const val REQ_PICK_FOLDER = 7101
     private const val REQ_PICK_FILE = 7102
-    private const val FOLDER_NAME = "zaimspend-backup"
-    private const val PREFS = "zaimspend_backup"
+    private const val FOLDER_NAME = "spendox-backup"
+    private const val PREFS = "spendox_backup"
     private const val KEY_TREE = "tree_uri"
-    private const val EVENT_INCOMING = "ZaimIncomingFile"
+    private const val EVENT_INCOMING = "SpendoxIncomingFile"
     private const val RW = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
   }
 
@@ -77,7 +77,7 @@ class ZaimNativeModule(private val ctx: ReactApplicationContext) : ReactContextB
 
   // ---------------------------------------------------------------- folder
 
-  /** Returns the zaimspend-backup folder if we still hold permission for it, creating it if needed. */
+  /** Returns the spendox-backup folder if we still hold permission for it, creating it if needed. */
   private fun resolveFolder(create: Boolean = true): DocumentFile? {
     val saved = prefs().getString(KEY_TREE, null) ?: return null
     val tree = Uri.parse(saved)
@@ -122,7 +122,7 @@ class ZaimNativeModule(private val ctx: ReactApplicationContext) : ReactContextB
     putDouble("lastModified", f.lastModified().toDouble())
   }
 
-  /** Where the folder picker should open: Documents/zaimspend-backup if it exists, else Documents. */
+  /** Where the folder picker should open: Documents/spendox-backup if it exists, else Documents. */
   private fun initialPickerUri(): Uri {
     val authority = "com.android.externalstorage.documents"
     val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
@@ -384,7 +384,7 @@ class ZaimNativeModule(private val ctx: ReactApplicationContext) : ReactContextB
     }.start()
   }
 
-  /** Saves a report into zaimspend-backup/reports (kept when the app is uninstalled). */
+  /** Saves a report into spendox-backup/reports (kept when the app is uninstalled). */
   @ReactMethod
   fun writeReportFile(fileName: String, base64: String, mimeType: String, promise: Promise) {
     Thread {

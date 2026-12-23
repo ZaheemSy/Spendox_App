@@ -1,10 +1,10 @@
 import { NativeEventEmitter, NativeModules } from 'react-native';
 
 export interface BackupFolder {
-  /** content:// uri of the zaimspend-backup folder */
+  /** content:// uri of the spendox-backup folder */
   uri: string;
   name: string;
-  /** Human readable, e.g. "Internal storage/Documents/zaimspend-backup" */
+  /** Human readable, e.g. "Internal storage/Documents/spendox-backup" */
   path: string;
 }
 
@@ -15,10 +15,10 @@ export interface BackupFileInfo {
   lastModified: number;
 }
 
-interface ZaimNativeSpec {
+interface SpendoxNativeSpec {
   /** Folder chosen earlier (permission still valid), or null. */
   getBackupFolder(): Promise<BackupFolder | null>;
-  /** Opens Android's folder picker (starts at Documents/zaimspend-backup). Creates zaimspend-backup inside the picked folder if needed. */
+  /** Opens Android's folder picker (starts at Documents/spendox-backup). Creates spendox-backup inside the picked folder if needed. */
   pickBackupFolder(): Promise<BackupFolder | null>;
   writeBackup(fileName: string, content: string): Promise<BackupFileInfo>;
   listBackups(): Promise<BackupFileInfo[]>;
@@ -28,7 +28,7 @@ interface ZaimNativeSpec {
   shareFile(uri: string, title: string): Promise<void>;
   /** Writes base64 bytes to the app cache; returns a shareable content:// uri. */
   writeCacheFile(fileName: string, base64: string): Promise<string>;
-  /** Saves base64 bytes into zaimspend-backup/reports. Needs the backup folder to be chosen. */
+  /** Saves base64 bytes into spendox-backup/reports. Needs the backup folder to be chosen. */
   writeReportFile(fileName: string, base64: string, mimeType: string): Promise<BackupFileInfo>;
   shareUri(uri: string, mimeType: string, title: string): Promise<void>;
   /** Every page of a PDF as PNG pictures in the app cache, for an in-app preview (`scale` px per PDF point). */
@@ -54,16 +54,16 @@ interface ZaimNativeSpec {
   openNotificationSettings(): Promise<void>;
 }
 
-const mod = NativeModules.ZaimNative as ZaimNativeSpec | undefined;
+const mod = NativeModules.SpendoxNative as SpendoxNativeSpec | undefined;
 
-const missing = new Proxy({} as ZaimNativeSpec, {
+const missing = new Proxy({} as SpendoxNativeSpec, {
   get() {
-    return () => Promise.reject(new Error('ZaimNative module is not linked. Did you run scripts/patch-android.js?'));
+    return () => Promise.reject(new Error('SpendoxNative module is not linked. Did you run scripts/patch-android.js?'));
   },
 });
 
-export const ZaimNative: ZaimNativeSpec = mod ?? missing;
+export const SpendoxNative: SpendoxNativeSpec = mod ?? missing;
 
-export const zaimEvents = mod ? new NativeEventEmitter(NativeModules.ZaimNative) : null;
+export const spendoxEvents = mod ? new NativeEventEmitter(NativeModules.SpendoxNative) : null;
 
-export const INCOMING_FILE_EVENT = 'ZaimIncomingFile';
+export const INCOMING_FILE_EVENT = 'SpendoxIncomingFile';

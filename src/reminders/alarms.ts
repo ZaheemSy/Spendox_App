@@ -1,7 +1,7 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { buildAlarms, listReminders } from '../db/reminders';
 import { getCurrency } from '../db/repo';
-import { ZaimNative } from '../native/ZaimNative';
+import { SpendoxNative } from '../native/SpendoxNative';
 
 /**
  * Puts the reminders' alarms on the phone (native AlarmManager, see ReminderAlarms.kt).
@@ -11,7 +11,7 @@ import { ZaimNative } from '../native/ZaimNative';
 export async function syncReminderAlarms(): Promise<number> {
   const [list, currency] = await Promise.all([listReminders(), getCurrency()]);
   const alarms = buildAlarms(list, new Date(), currency).map(a => ({ at: a.at, nid: a.nid, title: a.title, body: a.body }));
-  await ZaimNative.setReminderAlarms(JSON.stringify(alarms));
+  await SpendoxNative.setReminderAlarms(JSON.stringify(alarms));
   return alarms.length;
 }
 
@@ -24,7 +24,7 @@ export interface AlarmPermissions {
 
 export async function alarmPermissions(): Promise<AlarmPermissions> {
   try {
-    return await ZaimNative.reminderPermissions();
+    return await SpendoxNative.reminderPermissions();
   } catch {
     return { notifications: true, exact: true };
   }

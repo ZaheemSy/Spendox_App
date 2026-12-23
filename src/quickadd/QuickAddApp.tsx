@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text } from '../components/AppText';
 import { initDb } from '../db/database';
 import { useStore } from '../store/useStore';
-import { ZaimNative } from '../native/ZaimNative';
+import { SpendoxNative } from '../native/SpendoxNative';
 import { EntryForm } from '../components/EntryForm';
 import { Icon } from '../components/Icon';
 import { getQuickLedger, LedgerInfo } from '../db/repo';
@@ -14,7 +14,7 @@ import { colors, radius } from '../theme';
 /**
  * Root component of QuickAddActivity — the small popup that opens over the home screen
  * when you tap the widget. Registered as "QuickAdd" in index.js.
- * Launch props come from the deep link zaimspend://quick-add?amount=50
+ * Launch props come from the deep link spendox://quick-add?amount=50
  */
 export default function QuickAddApp(props: { amount?: string }) {
   const [ready, setReady] = useState(false);
@@ -37,7 +37,7 @@ export default function QuickAddApp(props: { amount?: string }) {
       .catch(e => setError(String(e?.message ?? e)));
   }, []);
 
-  const close = () => ZaimNative.closeActivity();
+  const close = () => SpendoxNative.closeActivity();
 
   const onSaved = () => {
     setSaved(true);

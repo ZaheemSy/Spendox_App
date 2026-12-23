@@ -73,6 +73,7 @@ export function Button({
   style,
   icon,
   color,
+  medium,
 }: {
   title: string;
   onPress: () => void;
@@ -82,6 +83,8 @@ export function Button({
   kind?: ButtonKind;
   disabled?: boolean;
   loading?: boolean;
+  /** A bit lower, with smaller text. */
+  medium?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const bg = {
@@ -103,6 +106,7 @@ export function Button({
       android_ripple={{ color: 'rgba(0,0,0,0.08)' }}
       style={({ pressed }) => [
         styles.button,
+        medium && styles.buttonMedium,
         { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.85 : 1 },
         style,
       ]}>
@@ -112,10 +116,10 @@ export function Button({
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {icon ? (
             <View style={{ marginRight: 8 }}>
-              <Icon name={icon} size={18} color={fg} />
+              <Icon name={icon} size={medium ? 16 : 18} color={fg} />
             </View>
           ) : null}
-          <Text style={[styles.buttonText, { color: fg }]}>{title}</Text>
+          <Text style={[styles.buttonText, medium && styles.buttonTextMedium, { color: fg }]}>{title}</Text>
         </View>
       )}
     </Pressable>
@@ -275,6 +279,8 @@ export const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   buttonText: { fontSize: 16, fontWeight: '700' },
+  buttonMedium: { minHeight: 0, height: 42, paddingVertical: 0 },
+  buttonTextMedium: { fontSize: 14 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

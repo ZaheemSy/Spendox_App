@@ -2,10 +2,10 @@ import React from 'react';
 import { FlexWidget, TextWidget } from 'react-native-android-widget';
 import { DIRHAM, formatMoney, formatPlain } from '../utils/money';
 
-/** Must match the Kotlin class name android/.../ZaimWidget.kt */
-export const WIDGET_NAME = 'ZaimWidget';
+/** Must match the Kotlin class name android/.../SpendoxWidget.kt */
+export const WIDGET_NAME = 'SpendoxWidget';
 
-export interface ZaimWidgetData {
+export interface SpendoxWidgetData {
   walletName: string;
   currency: string;
   balance: number;
@@ -19,7 +19,7 @@ const GREEN_2 = '#FF6A2B';
 const MINT = '#FFE1D1';
 const WHITE = '#FFFFFF';
 
-export function ZaimWidget({ data, width }: { data: ZaimWidgetData; width?: number }) {
+export function SpendoxWidget({ data, width }: { data: SpendoxWidgetData; width?: number }) {
   const compact = (width ?? 320) < 230;
 
   const quickButtons = compact
@@ -28,7 +28,7 @@ export function ZaimWidget({ data, width }: { data: ZaimWidgetData; width?: numb
         <FlexWidget
           key={`q${a}`}
           clickAction="OPEN_URI"
-          clickActionData={{ uri: `zaimspend://quick-add?amount=${a}` }}
+          clickActionData={{ uri: `spendox://quick-add?amount=${a}` }}
           style={{
             height: 42,
             width: 50,
@@ -70,7 +70,7 @@ export function ZaimWidget({ data, width }: { data: ZaimWidgetData; width?: numb
       <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center' }}>
         <FlexWidget
           clickAction="OPEN_URI"
-          clickActionData={{ uri: 'zaimspend://quick-add' }}
+          clickActionData={{ uri: 'spendox://quick-add' }}
           style={{
             flex: 1,
             height: 42,

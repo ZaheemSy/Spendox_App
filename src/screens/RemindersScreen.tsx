@@ -24,7 +24,7 @@ import {
   setReminderEnabled,
 } from '../db/reminders';
 import { AlarmPermissions, alarmPermissions, askNotificationPermission } from '../reminders/alarms';
-import { ZaimNative } from '../native/ZaimNative';
+import { SpendoxNative } from '../native/SpendoxNative';
 import { dataChanged, useLiveQuery, useStore } from '../store/useStore';
 import { Loading } from '../components/ui';
 import { PayModal, PayResult } from '../components/PayModal';
@@ -268,7 +268,7 @@ export function RemindersScreen({ navigation }: RootScreenProps<'Reminders'>) {
             action="Turn on"
             onPress={async () => {
               const ok = await askNotificationPermission().catch(() => false);
-              if (!ok) await ZaimNative.openNotificationSettings().catch(() => {});
+              if (!ok) await SpendoxNative.openNotificationSettings().catch(() => {});
               checkPerm();
             }}
           />
@@ -278,7 +278,7 @@ export function RemindersScreen({ navigation }: RootScreenProps<'Reminders'>) {
             icon="alarm-clock"
             text="Alarms may ring a few minutes late. Allow exact alarms to ring on time."
             action="Allow"
-            onPress={() => ZaimNative.openExactAlarmSettings().catch(() => {})}
+            onPress={() => SpendoxNative.openExactAlarmSettings().catch(() => {})}
           />
         ) : null}
 

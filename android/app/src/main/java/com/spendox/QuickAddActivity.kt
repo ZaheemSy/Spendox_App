@@ -1,4 +1,4 @@
-package com.zaimspend
+package com.spendox
 
 import android.os.Bundle
 import com.facebook.react.ReactActivity
@@ -8,7 +8,7 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 
 /**
  * Translucent popup shown over the home screen when the widget is tapped.
- * Opened by deep link zaimspend://quick-add?amount=50 and renders the "QuickAdd" JS component.
+ * Opened by deep link spendox://quick-add?amount=50 and renders the "QuickAdd" JS component.
  */
 class QuickAddActivity : ReactActivity() {
 

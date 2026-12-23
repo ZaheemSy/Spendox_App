@@ -4,7 +4,7 @@ import { Text } from '../components/AppText';
 import { activate, CODE_LENGTH, CodeCheck, CodeInfo, cleanCode, formatUntil, licence } from '../activation';
 import { cleanDeviceCode, DEVICE_CODE_LENGTH, findDeviceCode, formatDeviceId } from '../licence/deviceCode';
 import { getDeviceId } from '../licence/deviceId';
-import { ZaimNative } from '../native/ZaimNative';
+import { SpendoxNative } from '../native/SpendoxNative';
 import { Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { colors, radius, shadow } from '../theme';
@@ -47,9 +47,9 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
     navigation.reset({ index: 0, routes: [{ name: 'Tabs' }] });
   };
 
-  const paste = async () => setDeviceCode(findDeviceCode(await ZaimNative.pasteText().catch(() => '')));
+  const paste = async () => setDeviceCode(findDeviceCode(await SpendoxNative.pasteText().catch(() => '')));
   const copyId = async () => {
-    await ZaimNative.copyText(deviceId);
+    await SpendoxNative.copyText(deviceId);
     setCopied(true);
   };
   const deviceLength = cleanDeviceCode(deviceCode).length;
@@ -65,8 +65,8 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
           {deviceId || 'Not available'}
         </Text>
         <View style={s.row}>
-          <Button title={copied ? 'Copied' : 'Copy'} icon={copied ? 'check' : 'copy'} kind="secondary" disabled={!deviceId} onPress={copyId} style={s.half} />
-          <Button
+          <Button medium title={copied ? 'Copied' : 'Copy'} icon={copied ? 'check' : 'copy'} kind="secondary" disabled={!deviceId} onPress={copyId} style={s.half} />
+          <Button medium
             title="Send"
             icon="share"
             kind="secondary"
@@ -92,8 +92,8 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
         {deviceLength} / {DEVICE_CODE_LENGTH}
       </Text>
       <View style={s.row}>
-        <Button title="Paste" icon="clipboard-paste" kind="secondary" onPress={paste} style={s.half} />
-        <Button
+        <Button medium title="Paste" icon="clipboard-paste" kind="secondary" onPress={paste} style={s.half} />
+        <Button medium
           title={action}
           icon="lock-open"
           onPress={() => submit(deviceCode)}
@@ -128,7 +128,7 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
           <View key={i} style={[s.dot, i < code.length && s.dotOn]} />
         ))}
       </View>
-      <Button title={action} icon="lock-open" onPress={() => submit(code)} loading={busy} disabled={code.length < CODE_LENGTH} />
+      <Button medium title={action} icon="lock-open" onPress={() => submit(code)} loading={busy} disabled={code.length < CODE_LENGTH} />
     </View>
   );
 
@@ -136,7 +136,7 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
     <ScrollView style={s.scroll} contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Image source={require('../assets/spendox-logo.png')} style={s.logo} resizeMode="contain" />
       <View style={s.badge}>
-        <Icon name={extend ? 'key' : 'lock'} size={30} color="#FFFFFF" />
+        <Icon name={extend ? 'key' : 'lock'} size={24} color="#FFFFFF" />
       </View>
       <Text style={s.title}>{ended ? 'Your licence has ended' : extend ? 'Extend licence' : 'Activate the app'}</Text>
       <Text style={s.text}>
@@ -149,7 +149,7 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
           : 'Enter your 5-character activation code (letters and numbers).'}
       </Text>
       {ended ? (
-        <Button
+        <Button medium
           title="Back up my data"
           icon="hard-drive"
           kind="secondary"
@@ -164,7 +164,7 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
       <Text style={s.contact} onPress={() => Linking.openURL('https://www.zaheem.is-a.dev').catch(() => {})}>
         Contact the developer: www.zaheem.is-a.dev
       </Text>
-      {extend ? <Button title="Cancel" kind="ghost" onPress={() => navigation.goBack()} style={{ alignSelf: 'stretch' }} /> : null}
+      {extend ? <Button medium title="Cancel" kind="ghost" onPress={() => navigation.goBack()} style={{ alignSelf: 'stretch' }} /> : null}
 
       <ResultModal
         result={result}
@@ -320,48 +320,48 @@ function WrongMark() {
 
 const s = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.bg },
-  screen: { padding: 20, paddingTop: 48, paddingBottom: 48, alignItems: 'center' },
-  logo: { height: 38, aspectRatio: 900 / 176, marginBottom: 24 },
+  screen: { padding: 20, paddingTop: 44, paddingBottom: 32, alignItems: 'center' },
+  logo: { height: 22, aspectRatio: 900 / 176, marginBottom: 18 },
   badge: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
+    width: 50,
+    height: 50,
+    borderRadius: 16,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 10,
   },
-  title: { fontSize: 22, fontWeight: '800', color: colors.text },
-  text: { fontSize: 14, color: colors.sub, textAlign: 'center', marginTop: 8, lineHeight: 20, paddingHorizontal: 12 },
+  title: { fontSize: 19, fontWeight: '800', color: colors.text },
+  text: { fontSize: 13, color: colors.sub, textAlign: 'center', marginTop: 6, lineHeight: 18, paddingHorizontal: 12 },
   card: {
     alignSelf: 'stretch',
     backgroundColor: colors.card,
     borderRadius: radius.lg,
-    padding: 18,
-    marginTop: 24,
+    padding: 14,
+    marginTop: 16,
     ...shadow,
   },
   input: {
-    fontSize: 34,
+    fontSize: 26,
     fontWeight: '800',
-    letterSpacing: 10,
+    letterSpacing: 8,
     textAlign: 'center',
     color: colors.text,
     backgroundColor: colors.bg,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    paddingVertical: 14,
+    paddingVertical: 9,
   },
-  cardTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
-  cardText: { fontSize: 13, color: colors.sub, lineHeight: 19, marginTop: 4 },
-  idBox: { backgroundColor: colors.bg, borderRadius: radius.md, padding: 12, marginVertical: 14 },
-  idLabel: { fontSize: 12, fontWeight: '700', color: colors.sub },
-  id: { fontSize: 19, fontWeight: '800', color: colors.text, marginTop: 4, marginBottom: 10 },
+  cardTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
+  cardText: { fontSize: 12, color: colors.sub, lineHeight: 17, marginTop: 4 },
+  idBox: { backgroundColor: colors.bg, borderRadius: radius.md, padding: 10, marginVertical: 10 },
+  idLabel: { fontSize: 11, fontWeight: '700', color: colors.sub },
+  id: { fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 2, marginBottom: 8 },
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
   deviceInput: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '800',
     textAlign: 'center',
     color: colors.text,
@@ -369,13 +369,13 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    paddingVertical: 14,
+    paddingVertical: 9,
   },
-  count: { fontSize: 12, color: colors.sub, textAlign: 'right', marginTop: 4, marginBottom: 8 },
-  contact: { fontSize: 13, fontWeight: '700', color: colors.primary, marginTop: 20, marginBottom: 8, padding: 6 },
+  count: { fontSize: 11, color: colors.sub, textAlign: 'right', marginTop: 4, marginBottom: 8 },
+  contact: { fontSize: 12, fontWeight: '700', color: colors.primary, marginTop: 14, marginBottom: 8, padding: 6 },
   codeLong: { fontSize: 17, letterSpacing: 0.5 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginVertical: 14 },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.border },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 7, marginVertical: 10 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
   dotOn: { backgroundColor: colors.primary },
   overlay: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: 24 },
   modal: {

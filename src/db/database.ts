@@ -10,7 +10,7 @@ export interface Executor {
 type Db = ReturnType<typeof open>;
 
 export const SCHEMA_VERSION = 18;
-export const DB_NAME = 'zaimspend.sqlite';
+export const DB_NAME = 'spendox.sqlite';
 
 /** The single bank account (for now). Books post their cash in / cash out to it. */
 export const MAIN_BANK_ID = 'bank_main';

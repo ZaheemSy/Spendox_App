@@ -7,7 +7,7 @@
         <!-- No grey focus box (shows when the phone is used with keys, e.g. around the Home balance). -->
         <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
         <item name="android:windowBackground">@drawable/splash_background</item>
-        <item name="android:windowSplashScreenBackground">@color/zaim_splash_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/spendox_splash_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
     </style>
 

@@ -112,7 +112,7 @@ const st = StyleSheet.create({
   list: { borderRadius: 14, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
 });
 
-/** Opened from zaimspend://app/add : pick the book / Perse, defaults to the last one used. */
+/** Opened from spendox://app/add : pick the book / Perse, defaults to the last one used. */
 export function QuickEntryScreen({ route, navigation }: RootScreenProps<'QuickEntry'>) {
   const t = route.params?.type;
   useLayoutEffect(() => {

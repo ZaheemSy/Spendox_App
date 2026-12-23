@@ -6,7 +6,7 @@ import { Button, Card, Chip, Field, Screen, SectionTitle } from '../components/u
 import { formatUntil } from '../activation';
 import { findDeviceId, formatDeviceId, isFullDeviceId } from '../licence/deviceCode';
 import { getDeviceId } from '../licence/deviceId';
-import { ZaimNative } from '../native/ZaimNative';
+import { SpendoxNative } from '../native/SpendoxNative';
 import { colors } from '../theme';
 import { startOfDay } from '../utils/date';
 import { makeDeviceCode } from './makeCode';
@@ -51,7 +51,7 @@ export function DeveloperScreen() {
 
   const copy = async () => {
     if (!made) return;
-    await ZaimNative.copyText(made.code);
+    await SpendoxNative.copyText(made.code);
     setCopied(true);
   };
 
@@ -77,7 +77,7 @@ export function DeveloperScreen() {
           icon="clipboard-paste"
           kind="secondary"
           onPress={async () => {
-            const t = await ZaimNative.pasteText().catch(() => '');
+            const t = await SpendoxNative.pasteText().catch(() => '');
             change(() => setTyped(findDeviceId(t)));
           }}
         />

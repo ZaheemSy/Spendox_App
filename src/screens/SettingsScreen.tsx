@@ -45,7 +45,7 @@ export function SettingsScreen() {
         <ListRow
           icon="hard-drive"
           title="Backup & restore"
-          subtitle="Saved in zaimspend-backup folder, share via WhatsApp"
+          subtitle="Saved in spendox-backup folder, share via WhatsApp"
           onPress={() => nav.navigate('Backup')}
         />
       </View>

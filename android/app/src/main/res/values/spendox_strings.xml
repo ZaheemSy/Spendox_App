@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spendox_widget_label">Spendox · Quick add</string>
+    <string name="spendox_widget_description">See wallet left and add an expense in one tap</string>
+</resources>
