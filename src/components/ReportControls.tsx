@@ -4,6 +4,7 @@ import { Text } from './AppText';
 import { Chip } from './ui';
 import { DateField } from './DateField';
 import { colors, radius, shadow } from '../theme';
+import { ymOf, ymParts } from '../utils/month';
 
 export type PeriodPreset = 'thisMonth' | 'lastMonth' | 'thisYear' | 'lastYear' | 'all' | 'custom';
 
@@ -44,6 +45,13 @@ export function periodRange(p: PeriodValue, now = new Date()): { from: string | 
     default:
       return { from: null, to: null };
   }
+}
+
+/** The period for one month ('YYYY-MM'): "This month", else custom dates from its first to its last day. */
+export function monthPeriod(ym?: string): PeriodValue {
+  if (!ym || ym === ymOf()) return { preset: 'thisMonth', from: null, to: null };
+  const { y, m } = ymParts(ym);
+  return { preset: 'custom', from: new Date(y, m, 1), to: new Date(y, m + 1, 0) };
 }
 
 export function PeriodPicker({ value, onChange }: { value: PeriodValue; onChange: (v: PeriodValue) => void }) {

@@ -38,6 +38,11 @@ interface ZaimNativeSpec {
   deleteFile(uri: string): Promise<boolean>;
   /** A .json file opened with Spendox from WhatsApp / Files, if any (consumed once). */
   consumeIncomingFile(): Promise<string | null>;
+  /** Android ID (hex): fixed for this phone + app signing key, until a factory reset. */
+  getAndroidId(): Promise<string>;
+  copyText(text: string): Promise<void>;
+  /** Text on the clipboard, '' if none. */
+  pasteText(): Promise<string>;
   /** Closes the current activity (used by the quick-add popup). */
   closeActivity(): void;
   /** Replaces all reminder alarms. JSON array of { at (epoch ms), nid, title, body }. */

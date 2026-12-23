@@ -2,12 +2,14 @@ package com.zaimspend
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.util.Base64
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
@@ -532,6 +534,34 @@ class ZaimNativeModule(private val ctx: ReactApplicationContext) : ReactContextB
   }
 
   // ---------------------------------------------------------------- misc
+
+  /** This phone's ID for device codes: fixed per phone + signing key, changes after a factory reset. */
+  @ReactMethod
+  fun getAndroidId(promise: Promise) {
+    promise.resolve(Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "")
+  }
+
+  private fun clipboard() = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+  @ReactMethod
+  fun copyText(text: String, promise: Promise) {
+    try {
+      clipboard().setPrimaryClip(ClipData.newPlainText("Spendox", text))
+      promise.resolve(null)
+    } catch (e: Exception) {
+      promise.reject("COPY_FAILED", e.message, e)
+    }
+  }
+
+  @ReactMethod
+  fun pasteText(promise: Promise) {
+    try {
+      val clip = clipboard().primaryClip
+      promise.resolve(if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(ctx).toString() else "")
+    } catch (e: Exception) {
+      promise.reject("PASTE_FAILED", e.message, e)
+    }
+  }
 
   @ReactMethod
   fun closeActivity() {

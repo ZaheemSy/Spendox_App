@@ -153,10 +153,20 @@ Main ideas:
   `pinned_page` (`{name, params}`, device only, not in backup). On a **fresh start** only (not resume, not when opened by a
   link) `startPin()` sets `NavigationContainer initialState` = Tabs + the page, so Back goes Home; a pin whose book / group /
   person… no longer exists is cleared. Settings > **Start page** shows "Opens on: …" (tap to unpin).
-- **Activation** (`src/activation.ts`, `ActivationScreen`): 5-character code on first launch. Codes are kept only as
-  `codeHash()` values in `CODES` (never write a code in plain text). `meta.activation_seen` (device only) keeps the latest
-  time seen, so setting the clock back does not revive an ended trial. When a code has ended, the Activation page offers
-  **Back up my data** (Backup screen stays usable; after a restore it goes back to Activation, not into the app).
+- **Activation / licence** (`src/activation.ts`, `ActivationScreen`), offline. Two kinds of code: **shared** (5 characters, any phone; kept only
+  as `codeHash()` values in `CODES`, never write a code in plain text) and **device codes** (20 characters, one phone, no end or till a day:
+  `src/licence/deviceCode.ts`, HMAC over the Android ID, checked again at every start). Same page for first use, ended (`ended`: **Extend**,
+  **Back up my data**; Backup stays usable, after a restore it goes back to Activation) and Settings > **Licence** (`extend`, before it ends).
+  A code that does not last longer than the current one is refused. `meta.activation_seen` (device only) keeps the latest time seen, so
+  setting the clock back does not revive an ended licence.
+  **DEV app**: `src/flavor.ts` is the user version in the source; `scripts/build-apks.sh` builds `Spendox_Test_…_user.apk` and `…_DEV.apk`
+  (swaps `flavor.ts` only during the DEV build, checks that the generator is not in the user APK). DEV = no activation, and 10 taps on the
+  blank bottom of Settings + password → `src/developer/DeveloperScreen.tsx` (makes device codes). Never import `src/developer` outside `flavor.ts`.
+  **Secrets, not in git (the GitHub repo is public)**: `src/licence/key.ts` (changing or losing it kills all device codes) and
+  `src/developer/password.ts` (`scripts/set-dev-password.sh`). **Signing**: release APKs use
+  the private key in `~/Documents/Spendox-keys` (outside the project, also holds a copy of `key.ts`; never print or commit it); debug builds use the
+  debug key, so release and debug cannot update each other. Changing the signing key changes every Device ID.
+  Tests: `__tests__/licence.test.ts`, `activation.test.ts`.
 - Settings has no Bank / Categories rows on purpose (Bank is a tab, Categories is in Managers).
 
 ## Screens (navigation in `src/App.tsx`, params in `src/navigation/types.ts`)
@@ -194,7 +204,8 @@ Main ideas:
   `EntryRow.tsx`, `Icon.tsx` (lucide icons by string key: add new keys to the map, never rename existing ones because keys are stored in the DB).
 - **Reports** (PDF / Excel, plan in `EXPORT_PLAN.md`): `src/reports/` (`books.ts`, `kanks.ts` build the content; `pdf.ts` draws it with
   pdf-lib; `xlsx.ts` writes .xlsx with fflate; `exporter.ts` writes / opens / shares / saves through the native module).
-  Screens `ReportScreen` (Settings, book/Perse header icon, firm/person page) and `KanksReportScreen` (Kanks header icon, person page).
+  Screens `ReportScreen` (full report: **Report** pill in the Home header, `HeaderCharts.tsx`, firm/person page; book header icon: "<book> report", Book only (default) /
+  Book + wallet; wallet header icon: that wallet only; from a book / wallet only the categories, firms, people used there; no report rows in Settings on purpose; Category / Firm / Person = `components/PickSome.tsx`: 4 chips + **All** button → searchable multi-select sheet) and `KanksReportScreen` (Kanks header icon, person page).
   The PDF uses standard Helvetica, so only Latin text prints (other characters become "?").
 - **App icon and splash** come from `design/`: `make_icons.py` turns `app-icon-source.png` (full picture: golden crown on purple glow; the picture is the
   adaptive background layer, purple mirrored out to the edges, foreground empty) into the Android `mipmap-*` icons; `make_splash.py` turns `src/assets/logo.png` (the "Zaimspend" wordmark) into `drawable-*/splash_icon.png`

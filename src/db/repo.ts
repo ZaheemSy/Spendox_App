@@ -591,6 +591,19 @@ export async function listLedgers(): Promise<LedgerInfo[]> {
   return out;
 }
 
+/** Ids of the categories, sub-categories, firms and people that have entries in these books / wallets. */
+export async function usedInLedgers(refs: LedgerRef[]): Promise<Record<'categories' | 'subcategories' | 'firms' | 'people', string[]>> {
+  const rows = refs.length
+    ? await query(
+        `SELECT DISTINCT category_id AS c, subcategory_id AS s, firm_id AS f, person_id AS p FROM entries
+         WHERE (ledger_kind || ':' || ledger_id) IN (${refs.map(() => '?').join(', ')})`,
+        refs.map(r => `${r.kind}:${r.id}`),
+      )
+    : [];
+  const ids = (k: string) => [...new Set(rows.map(r => r[k]).filter(Boolean))] as string[];
+  return { categories: ids('c'), subcategories: ids('s'), firms: ids('f'), people: ids('p') };
+}
+
 export async function getLedgerSummary(ref: LedgerRef): Promise<LedgerSummary> {
   const todayStart = startOfDay().toISOString();
   const r = await one(

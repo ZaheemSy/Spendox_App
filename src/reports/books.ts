@@ -344,6 +344,9 @@ export function filterLines(d: BooksReportData): string[] {
 export function reportTitle(d: BooksReportData): string {
   const o = d.opts;
   if (o.scope === 'pick' && d.ledgers.length === 1) return `${d.ledgers[0].name}: report`;
+  // A book with its own wallet
+  const [a, b] = d.ledgers;
+  if (o.scope === 'pick' && d.ledgers.length === 2 && a.bookId && a.bookId === b.bookId) return `${a.bookName} + wallet: report`;
   if (o.firmIds.length === 1 && !o.personIds.length) return `${d.names.firms[o.firmIds[0]] ?? 'Firm'}: report`;
   if (o.personIds.length === 1 && !o.firmIds.length) return `${d.names.people[o.personIds[0]] ?? 'Person'}: report`;
   return 'Books & wallets report';

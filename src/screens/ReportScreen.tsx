@@ -1,11 +1,12 @@
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { Text } from '../components/AppText';
-import { LedgerRef, listLedgers } from '../db/repo';
+import { LedgerRef, listLedgers, usedInLedgers } from '../db/repo';
 import { listParties } from '../db/parties';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { Chip, Screen, styles as ui } from '../components/ui';
-import { MultiChips, OneChips, PeriodPicker, PeriodValue, periodRange, Section, SwitchRow } from '../components/ReportControls';
+import { monthPeriod, MultiChips, OneChips, PeriodPicker, PeriodValue, periodRange, Section, SwitchRow } from '../components/ReportControls';
+import { PickSome } from '../components/PickSome';
 import { ExportPanel } from '../components/ExportPanel';
 import { BooksReportOptions, buildBooksDoc, buildBooksSheets, defaultBooksOptions, GroupBy, loadBooksReport, reportTitle } from '../reports/books';
 import { pdfBase64 } from '../reports/pdf';
@@ -16,19 +17,27 @@ import type { RootScreenProps } from '../navigation/types';
 
 const lkey = (r: LedgerRef) => `${r.kind}:${r.id}`;
 
-/** Books & Perse report: options, then PDF or Excel. Can be opened with a book / Perse / firm / person already picked. */
+/**
+ * Books & Perse report: options, then PDF or Excel.
+ * From Home (or a firm / person page): the full report, choose what to include.
+ * From a book: that book only, or with its wallet. From a wallet: that wallet, nothing to choose. Both list only the
+ * categories, firms and people used there.
+ */
 export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
   const preset = route.params;
   const currency = useStore(s => s.currency);
   const allCategories = useStore(s => s.categories);
   const allSubs = useStore(s => s.subcategories);
+  const own = preset?.ledger;
   const ledgers = useLiveQuery(() => listLedgers());
+  const mine = own ? ledgers?.find(l => lkey(l) === lkey(own)) : undefined;
+  const wallet = own?.kind === 'book' ? ledgers?.find(l => l.kind === 'petty' && l.bookId === own.id) : undefined;
   const firms = useLiveQuery(() => listParties('firm'));
   const people = useLiveQuery(() => listParties('person'));
 
-  const [scope, setScope] = useState<BooksReportOptions['scope']>(preset?.ledger ? 'pick' : 'all');
-  const [picked, setPicked] = useState<string[]>(preset?.ledger ? [lkey(preset.ledger)] : []);
-  const [period, setPeriod] = useState<PeriodValue>({ preset: 'thisMonth', from: null, to: null });
+  const [scope, setScope] = useState<BooksReportOptions['scope']>(own ? 'pick' : 'all');
+  const [picked, setPicked] = useState<string[]>(own ? [lkey(own)] : []);
+  const [period, setPeriod] = useState<PeriodValue>(() => monthPeriod(preset?.month));
   const [type, setType] = useState<BooksReportOptions['type']>('both');
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [subcategoryIds, setSubcategoryIds] = useState<string[]>([]);
@@ -40,11 +49,21 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
   const [includeTransfers, setIncludeTransfers] = useState(false);
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: 'Books & wallets report' });
-  }, [navigation]);
+    navigation.setOptions({ title: !own ? 'Books & wallets report' : mine ? `${mine.name} report` : 'Report' });
+  }, [navigation, own, mine]);
 
-  const categories = allCategories.filter(c => !c.isSystem && (type === 'both' || c.kind === type));
-  const subs = allSubs.filter(x => categoryIds.includes(x.categoryId));
+  // One book / wallet: only what is used there (undefined = everything).
+  const used = useLiveQuery(
+    async () => (own ? usedInLedgers((ledgers ?? []).filter(l => picked.includes(lkey(l)))) : undefined),
+    [ledgers, picked],
+  );
+  const inUse = (k: keyof NonNullable<typeof used>, id: string) => !own || !!used?.[k].includes(id);
+  const shownFirms = (firms ?? []).filter(f => inUse('firms', f.id));
+  const shownPeople = (people ?? []).filter(p => inUse('people', p.id));
+  const lone = !!own && picked.length === 1;
+
+  const categories = allCategories.filter(c => !c.isSystem && inUse('categories', c.id) && (type === 'both' || c.kind === type));
+  const subs = allSubs.filter(x => categoryIds.includes(x.categoryId) && inUse('subcategories', x.id));
   const opts = useMemo(
     (): BooksReportOptions =>
       defaultBooksOptions({
@@ -76,26 +95,50 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
 
   return (
     <Screen>
-      <Section title="What to include">
-        <OneChips
-          items={[
-            { k: 'all', label: 'All books + wallets' },
-            { k: 'books', label: 'All books' },
-            { k: 'petty', label: 'All wallets' },
-            { k: 'pick', label: 'Choose…' },
-          ]}
-          value={scope}
-          onChange={setScope}
-        />
-        {scope === 'pick' ? (
-          <View style={{ marginTop: 4 }}>
-            {books.length ? <Text style={ui.label}>Books</Text> : null}
-            <PickChips items={books.map(l => ({ id: lkey(l), label: l.name, icon: 'book-open' }))} value={picked} onChange={setPicked} />
-            {perse.length ? <Text style={ui.label}>Wallets</Text> : null}
-            <PickChips items={perse.map(l => ({ id: lkey(l), label: l.name, icon: 'wallet' }))} value={picked} onChange={setPicked} />
-          </View>
-        ) : null}
-      </Section>
+      {own && wallet ? (
+        <Section
+          title="What to include"
+          hint={lone ? 'Money moved to its wallet counts as cash out.' : 'Money moved between the two is left out, so it is not counted twice.'}>
+          <OneChips
+            items={[
+              { k: 'book', label: 'Book only' },
+              { k: 'both', label: 'Book + wallet' },
+            ]}
+            value={lone ? 'book' : 'both'}
+            onChange={k => {
+              setPicked(k === 'book' ? [lkey(own)] : [lkey(own), lkey(wallet)]);
+              // The lists below change with it
+              setCategoryIds([]);
+              setSubcategoryIds([]);
+              setFirmIds([]);
+              setPersonIds([]);
+              setIncludeTransfers(false);
+            }}
+          />
+        </Section>
+      ) : null}
+      {own ? null : (
+        <Section title="What to include">
+          <OneChips
+            items={[
+              { k: 'all', label: 'All books + wallets' },
+              { k: 'books', label: 'All books' },
+              { k: 'petty', label: 'All wallets' },
+              { k: 'pick', label: 'Choose…' },
+            ]}
+            value={scope}
+            onChange={setScope}
+          />
+          {scope === 'pick' ? (
+            <View style={{ marginTop: 4 }}>
+              {books.length ? <Text style={ui.label}>Books</Text> : null}
+              <PickChips items={books.map(l => ({ id: lkey(l), label: l.name, icon: 'book-open' }))} value={picked} onChange={setPicked} />
+              {perse.length ? <Text style={ui.label}>Wallets</Text> : null}
+              <PickChips items={perse.map(l => ({ id: lkey(l), label: l.name, icon: 'wallet' }))} value={picked} onChange={setPicked} />
+            </View>
+          ) : null}
+        </Section>
+      )}
 
       <Section title="Period">
         <PeriodPicker value={period} onChange={setPeriod} />
@@ -118,7 +161,8 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
       </Section>
 
       <Section title="Category" hint="Pick one to see its sub-categories. With exactly one picked, its column is left out of the PDF.">
-        <MultiChips
+        <PickSome
+          title="Category"
           items={categories.map(c => ({ id: c.id, label: c.name, color: c.color, icon: c.icon }))}
           value={categoryIds}
           onChange={setCategoryIds}
@@ -139,18 +183,18 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
       </Section>
 
       <Section title="Firm">
-        {firms && firms.length ? (
-          <MultiChips items={firms.map(f => ({ id: f.id, label: f.name }))} value={firmIds} onChange={setFirmIds} />
+        {shownFirms.length ? (
+          <PickSome title="Firm" items={shownFirms.map(f => ({ id: f.id, label: f.name }))} value={firmIds} onChange={setFirmIds} />
         ) : (
-          <Text style={ui.rowSub}>No firms yet.</Text>
+          <Text style={ui.rowSub}>{own ? 'No firms used here.' : 'No firms yet.'}</Text>
         )}
       </Section>
 
       <Section title="Person">
-        {people && people.length ? (
-          <MultiChips items={people.map(p => ({ id: p.id, label: p.name }))} value={personIds} onChange={setPersonIds} />
+        {shownPeople.length ? (
+          <PickSome title="Person" items={shownPeople.map(p => ({ id: p.id, label: p.name }))} value={personIds} onChange={setPersonIds} />
         ) : (
-          <Text style={ui.rowSub}>No people yet.</Text>
+          <Text style={ui.rowSub}>{own ? 'No people used here.' : 'No people yet.'}</Text>
         )}
       </Section>
 
@@ -162,22 +206,29 @@ export function ReportScreen({ route, navigation }: RootScreenProps<'Report'>) {
         <Text style={ui.label}>Group rows by</Text>
         <OneChips
           items={[
-            { k: 'auto', label: 'Book / Wallet' },
-            { k: 'none', label: 'Date only' },
+            // One book / wallet: 'auto' is the plain list by date
+            ...(lone
+              ? [{ k: 'auto' as const, label: 'Date only' }]
+              : [
+                  { k: 'auto' as const, label: 'Book / Wallet' },
+                  { k: 'none' as const, label: 'Date only' },
+                ]),
             { k: 'category', label: 'Category' },
             { k: 'firm', label: 'Firm' },
             { k: 'person', label: 'Person' },
           ]}
-          value={groupBy}
+          value={lone && groupBy === 'none' ? 'auto' : groupBy}
           onChange={setGroupBy}
         />
         <SwitchRow label="Summary at the top" sub="Totals and a breakdown by category" value={summary} onChange={setSummary} />
-        <SwitchRow
-          label="Include money moved between books and wallets"
-          sub="Off: a book funding its wallet is not counted twice"
-          value={includeTransfers}
-          onChange={setIncludeTransfers}
-        />
+        {lone ? null : (
+          <SwitchRow
+            label="Include money moved between books and wallets"
+            sub="Off: a book funding its wallet is not counted twice"
+            value={includeTransfers}
+            onChange={setIncludeTransfers}
+          />
+        )}
       </Section>
 
       {nothingPicked ? <Text style={{ color: colors.danger, marginBottom: 8 }}>Choose at least one book or wallet.</Text> : null}

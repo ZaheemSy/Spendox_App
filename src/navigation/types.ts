@@ -13,8 +13,10 @@ export type TabParamList = {
 
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabParamList> | undefined;
-  /** Activation code page. ended: the saved code has run out. */
-  Activation: { ended?: boolean } | undefined;
+  /** Activation code page. ended: the saved code has run out. extend: opened from Settings while the app still works. */
+  Activation: { ended?: boolean; extend?: boolean } | undefined;
+  /** Code generator, only in the DEV app (see flavor.ts). */
+  Developer: undefined;
   Books: undefined;
   PettyList: undefined;
   Parties: { kind: PartyKind };
@@ -67,7 +69,8 @@ export type RootStackParamList = {
   DutchSplit: { groupId: string };
   DutchShare: { groupId: string };
   /** Books & Perse report, optionally starting with one book / Perse / firm / person picked. */
-  Report: { ledger?: LedgerRef; firmId?: string; personId?: string } | undefined;
+  /** No params = the full report (Home). ledger = only that book / wallet; month 'YYYY-MM' = the period it starts with. */
+  Report: { ledger?: LedgerRef; month?: string; firmId?: string; personId?: string } | undefined;
   KanksReport: { personId?: string } | undefined;
   KankPerson: { id: string };
   KankExtras: { personId: string };

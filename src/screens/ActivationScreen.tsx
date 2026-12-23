@@ -1,26 +1,42 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Modal, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Easing, Image, Linking, Modal, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '../components/AppText';
-import { activate, CODE_LENGTH, CodeCheck, cleanCode, formatUntil } from '../activation';
+import { activate, CODE_LENGTH, CodeCheck, CodeInfo, cleanCode, formatUntil, licence } from '../activation';
+import { cleanDeviceCode, DEVICE_CODE_LENGTH, findDeviceCode, formatDeviceId } from '../licence/deviceCode';
+import { getDeviceId } from '../licence/deviceId';
+import { ZaimNative } from '../native/ZaimNative';
 import { Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { colors, radius, shadow } from '../theme';
 import type { RootScreenProps } from '../navigation/types';
 
-/** First page on a new phone (and again when a trial code has ended): type a 5-character code. */
+/**
+ * First page on a new phone, again when the licence has ended, and from Settings to extend it (`extend`).
+ * Takes a device code (20 characters, for this phone only) or a shared code (5 characters).
+ */
 export function ActivationScreen({ navigation, route }: RootScreenProps<'Activation'>) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<CodeCheck | null>(null);
   const [tried, setTried] = useState('');
   const ended = route.params?.ended;
+  const extend = route.params?.extend;
+  const [deviceCode, setDeviceCode] = useState('');
+  const [deviceId, setDeviceId] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [current, setCurrent] = useState<CodeInfo | undefined>();
 
-  const submit = async () => {
-    if (code.length < CODE_LENGTH || busy) return;
+  useEffect(() => {
+    getDeviceId().then(id => setDeviceId(formatDeviceId(id)));
+    licence().then(l => setCurrent(l.info));
+  }, []);
+
+  const submit = async (value: string) => {
+    if (busy) return;
     setBusy(true);
     try {
-      setTried(code);
-      setResult(await activate(code));
+      setTried(value);
+      setResult(await activate(value));
     } finally {
       setBusy(false);
     }
@@ -31,67 +47,152 @@ export function ActivationScreen({ navigation, route }: RootScreenProps<'Activat
     navigation.reset({ index: 0, routes: [{ name: 'Tabs' }] });
   };
 
+  const paste = async () => setDeviceCode(findDeviceCode(await ZaimNative.pasteText().catch(() => '')));
+  const copyId = async () => {
+    await ZaimNative.copyText(deviceId);
+    setCopied(true);
+  };
+  const deviceLength = cleanDeviceCode(deviceCode).length;
+  const action = ended || extend ? 'Extend' : 'Activate';
+
+  const deviceCard = (
+    <View style={s.card}>
+      <Text style={s.cardTitle}>Code for this phone</Text>
+      <Text style={s.cardText}>Send your Device ID to the developer. You get a 20-character code back: paste it here.</Text>
+      <View style={s.idBox}>
+        <Text style={s.idLabel}>Your Device ID</Text>
+        <Text style={s.id} selectable>
+          {deviceId || 'Not available'}
+        </Text>
+        <View style={s.row}>
+          <Button title={copied ? 'Copied' : 'Copy'} icon={copied ? 'check' : 'copy'} kind="secondary" disabled={!deviceId} onPress={copyId} style={s.half} />
+          <Button
+            title="Send"
+            icon="share"
+            kind="secondary"
+            disabled={!deviceId}
+            onPress={() => Share.share({ message: `My Spendox Device ID: ${deviceId}` }).catch(() => {})}
+            style={s.half}
+          />
+        </View>
+      </View>
+      <TextInput
+        value={deviceCode}
+        onChangeText={setDeviceCode}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        autoComplete="off"
+        keyboardType="visible-password"
+        placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"
+        placeholderTextColor={colors.faint}
+        accessibilityLabel="Code for this phone"
+        style={s.deviceInput}
+      />
+      <Text style={s.count}>
+        {deviceLength} / {DEVICE_CODE_LENGTH}
+      </Text>
+      <View style={s.row}>
+        <Button title="Paste" icon="clipboard-paste" kind="secondary" onPress={paste} style={s.half} />
+        <Button
+          title={action}
+          icon="lock-open"
+          onPress={() => submit(deviceCode)}
+          loading={busy}
+          disabled={deviceLength !== DEVICE_CODE_LENGTH}
+          style={s.half}
+        />
+      </View>
+    </View>
+  );
+
+  const shortCard = (
+    <View style={s.card}>
+      {ended || extend ? <Text style={[s.cardTitle, { marginBottom: 12 }]}>Or a 5-character code</Text> : null}
+      <TextInput
+        value={code}
+        onChangeText={t => setCode(cleanCode(t))}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        autoComplete="off"
+        keyboardType="visible-password"
+        maxLength={CODE_LENGTH}
+        placeholder="XXXXX"
+        placeholderTextColor={colors.faint}
+        onSubmitEditing={() => code.length === CODE_LENGTH && submit(code)}
+        returnKeyType="done"
+        accessibilityLabel="5-character code"
+        style={s.input}
+      />
+      <View style={s.dots}>
+        {Array.from({ length: CODE_LENGTH }).map((_, i) => (
+          <View key={i} style={[s.dot, i < code.length && s.dotOn]} />
+        ))}
+      </View>
+      <Button title={action} icon="lock-open" onPress={() => submit(code)} loading={busy} disabled={code.length < CODE_LENGTH} />
+    </View>
+  );
+
   return (
-    <View style={s.screen}>
+    <ScrollView style={s.scroll} contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Image source={require('../assets/spendox-logo.png')} style={s.logo} resizeMode="contain" />
       <View style={s.badge}>
-        <Icon name="lock" size={30} color="#FFFFFF" />
+        <Icon name={extend ? 'key' : 'lock'} size={30} color="#FFFFFF" />
       </View>
-      <Text style={s.title}>Activate the app</Text>
-      <Text style={s.text}>Enter your 5-character activation code (letters and numbers).</Text>
-
-      {ended ? (
-        <View style={s.ended}>
-          <Icon name="circle-alert" size={18} color={colors.danger} />
-          <Text style={s.endedText}>Your code has ended. Enter a new code to keep using the app.</Text>
-        </View>
-      ) : null}
+      <Text style={s.title}>{ended ? 'Your licence has ended' : extend ? 'Extend licence' : 'Activate the app'}</Text>
+      <Text style={s.text}>
+        {ended
+          ? `${current?.until ? `It ended on ${formatUntil(current.until)}. ` : ''}Extend it to keep using the app. Your data is safe on this phone.`
+          : extend
+          ? current?.until
+            ? `The app works till ${formatUntil(current.until)}. Enter a new code to use it longer.`
+            : 'Enter a new code.'
+          : 'Enter your 5-character activation code (letters and numbers).'}
+      </Text>
       {ended ? (
         <Button
           title="Back up my data"
           icon="hard-drive"
           kind="secondary"
           onPress={() => navigation.navigate('Backup')}
-          style={{ alignSelf: 'stretch', marginTop: 10 }}
+          style={{ alignSelf: 'stretch', marginTop: 16 }}
         />
       ) : null}
 
-      <View style={s.card}>
-        <TextInput
-          value={code}
-          onChangeText={t => setCode(cleanCode(t))}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          autoComplete="off"
-          keyboardType="visible-password"
-          maxLength={CODE_LENGTH}
-          placeholder="XXXXX"
-          placeholderTextColor={colors.faint}
-          onSubmitEditing={submit}
-          returnKeyType="done"
-          style={s.input}
-        />
-        <View style={s.dots}>
-          {Array.from({ length: CODE_LENGTH }).map((_, i) => (
-            <View key={i} style={[s.dot, i < code.length && s.dotOn]} />
-          ))}
-        </View>
-        <Button
-          title="Activate"
-          icon="lock-open"
-          onPress={submit}
-          loading={busy}
-          disabled={code.length < CODE_LENGTH}
-        />
-      </View>
+      {ended || extend ? deviceCard : shortCard}
+      {ended || extend ? shortCard : deviceCard}
 
-      <ResultModal result={result} code={tried} onClose={() => {
+      <Text style={s.contact} onPress={() => Linking.openURL('https://www.zaheem.is-a.dev').catch(() => {})}>
+        Contact the developer: www.zaheem.is-a.dev
+      </Text>
+      {extend ? <Button title="Cancel" kind="ghost" onPress={() => navigation.goBack()} style={{ alignSelf: 'stretch' }} /> : null}
+
+      <ResultModal
+        result={result}
+        code={tried}
+        onClose={() => {
           setResult(null);
           setCode('');
         }}
-        onContinue={onContinue} />
-    </View>
+        onContinue={onContinue}
+      />
+    </ScrollView>
   );
+}
+
+const FAILED = { wrong: 'Wrong code', ended: 'This code has ended', 'other-phone': 'Not for this phone', 'not-longer': 'Not longer' };
+
+function failText(r: Extract<CodeCheck, { ok: false }>): string {
+  const until = r.info?.until ? formatUntil(r.info.until) : null;
+  switch (r.reason) {
+    case 'ended':
+      return until ? `It could be used till ${until}. Enter a new code.` : 'Enter a new code.';
+    case 'other-phone':
+      return 'Check the code, or send your Device ID to the developer to get a code for this phone.';
+    case 'not-longer':
+      return until ? `The app already works till ${until}. This code does not make it longer.` : 'The app already works with no end date.';
+    default:
+      return 'This code is not valid. Check it and try again.';
+  }
 }
 
 function ResultModal({
@@ -114,7 +215,7 @@ function ResultModal({
           {result?.ok ? (
             <>
               <Text style={[s.modalTitle, { color: colors.cashIn }]}>Code accepted</Text>
-              <Text style={s.codeText}>{result.code}</Text>
+              <Text style={[s.codeText, result.code.length > CODE_LENGTH && s.codeLong]}>{result.code}</Text>
               <View style={s.detail}>
                 <Text style={s.detailLabel}>{result.info.label}</Text>
                 <Text style={s.detailText}>
@@ -128,13 +229,11 @@ function ResultModal({
           ) : result ? (
             <>
               <Text style={[s.modalTitle, { color: colors.danger }]}>
-                {result.reason === 'ended' ? 'This code has ended' : 'Wrong code'}
+                {FAILED[result.reason]}
               </Text>
-              <Text style={s.codeText}>{code}</Text>
+              <Text style={[s.codeText, code.length > CODE_LENGTH && s.codeLong]}>{code}</Text>
               <Text style={s.detailText}>
-                {result.reason === 'ended' && result.info?.until
-                  ? `It could be used till ${formatUntil(result.info.until)}. Enter a new code.`
-                  : 'This code is not valid. Check it and try again.'}
+                {failText(result)}
               </Text>
               <Button title="Try again" icon="rotate-ccw" color={colors.danger} onPress={onClose} style={s.modalBtn} />
             </>
@@ -220,7 +319,8 @@ function WrongMark() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg, padding: 20, paddingTop: 48, alignItems: 'center' },
+  scroll: { flex: 1, backgroundColor: colors.bg },
+  screen: { padding: 20, paddingTop: 48, paddingBottom: 48, alignItems: 'center' },
   logo: { height: 38, aspectRatio: 900 / 176, marginBottom: 24 },
   badge: {
     width: 64,
@@ -233,17 +333,6 @@ const s = StyleSheet.create({
   },
   title: { fontSize: 22, fontWeight: '800', color: colors.text },
   text: { fontSize: 14, color: colors.sub, textAlign: 'center', marginTop: 8, lineHeight: 20, paddingHorizontal: 12 },
-  ended: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.dangerSoft,
-    borderRadius: radius.md,
-    padding: 12,
-    marginTop: 16,
-    alignSelf: 'stretch',
-  },
-  endedText: { flex: 1, color: colors.danger, fontSize: 13, fontWeight: '600' },
   card: {
     alignSelf: 'stretch',
     backgroundColor: colors.card,
@@ -264,6 +353,27 @@ const s = StyleSheet.create({
     borderRadius: radius.md,
     paddingVertical: 14,
   },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
+  cardText: { fontSize: 13, color: colors.sub, lineHeight: 19, marginTop: 4 },
+  idBox: { backgroundColor: colors.bg, borderRadius: radius.md, padding: 12, marginVertical: 14 },
+  idLabel: { fontSize: 12, fontWeight: '700', color: colors.sub },
+  id: { fontSize: 19, fontWeight: '800', color: colors.text, marginTop: 4, marginBottom: 10 },
+  row: { flexDirection: 'row', gap: 10 },
+  half: { flex: 1 },
+  deviceInput: {
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
+    color: colors.text,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingVertical: 14,
+  },
+  count: { fontSize: 12, color: colors.sub, textAlign: 'right', marginTop: 4, marginBottom: 8 },
+  contact: { fontSize: 13, fontWeight: '700', color: colors.primary, marginTop: 20, marginBottom: 8, padding: 6 },
+  codeLong: { fontSize: 17, letterSpacing: 0.5 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginVertical: 14 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.border },
   dotOn: { backgroundColor: colors.primary },

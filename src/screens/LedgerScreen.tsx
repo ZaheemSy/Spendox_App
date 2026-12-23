@@ -363,7 +363,7 @@ export function BookScreen({ route, navigation }: RootScreenProps<'Book'>) {
           <View style={{ marginRight: 18 }}><PinButton name="Book" params={month ? { id, month } : { id }} /></View>
           <Pressable
             onPress={() =>
-              navigation.navigate('Report', { ledger: { kind: 'book', id } })
+              navigation.navigate('Report', { ledger: { kind: 'book', id }, month })
             }
             hitSlop={10}
             accessibilityLabel="Export report"

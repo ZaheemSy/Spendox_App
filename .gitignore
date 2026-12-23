@@ -79,3 +79,7 @@ yarn-error.log
 
 # Python
 __pycache__/
+
+# Activation secrets (the GitHub repo is public: never commit these)
+src/licence/key.ts
+src/developer/password.ts

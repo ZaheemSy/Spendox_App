@@ -180,3 +180,25 @@ test('mixed report: a lone wallet in its currency is named and never shows a mad
   const one = buildBooksDoc(await loadBooksReport(defaultBooksOptions({ scope: 'pick', picked: [picked[1]], from }), 'AED'));
   expect(one.stats!.map(x => x.value)).toEqual(['130.00', '0.00', '10.60', '119.40']);
 });
+
+test('report of one book, with or without its wallet', async () => {
+  const id = await repo.createBook('Kiosk', 'EUR');
+  const wallet = (await repo.getBook(id))!.pettyId;
+  const book = { kind: 'book' as const, id };
+  const petty = { kind: 'petty' as const, id: wallet };
+  await repo.addEntry({ ...book, type: 'in', amount: 9000, categoryId: null });
+  await repo.addEntry({ ...petty, type: 'in', amount: 2000, categoryId: null, fromMain: true });
+  await repo.addEntry({ ...petty, type: 'out', amount: 500, categoryId: 'cat_food', firmId: firm });
+  const make = async (picked: repo.LedgerRef[]) => buildBooksDoc(await loadBooksReport(defaultBooksOptions({ scope: 'pick', picked }), 'AED'));
+
+  const only = await make([book]);
+  expect(only.title).toBe('Kiosk: report');
+  expect(only.stats!.map(x => x.value)).toEqual(['0.00', '90.00', '20.00', '70.00']);
+  const both = await make([book, petty]);
+  expect(both.title).toBe('Kiosk + wallet: report');
+  expect(both.stats!.slice(0, 3).map(x => x.value)).toEqual(['90.00', '5.00', '85.00']);
+
+  expect((await repo.usedInLedgers([book])).firms).toEqual([]);
+  expect(await repo.usedInLedgers([book, petty])).toMatchObject({ firms: [firm], people: [], subcategories: [] });
+  expect(await repo.usedInLedgers([])).toEqual({ categories: [], subcategories: [], firms: [], people: [] });
+});

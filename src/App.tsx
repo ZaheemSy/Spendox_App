@@ -24,6 +24,7 @@ import { CategoriesScreen } from './screens/CategoriesScreen';
 import { BackupScreen } from './screens/BackupScreen';
 import { ActivationScreen } from './screens/ActivationScreen';
 import { activationState } from './activation';
+import { DeveloperScreen } from './flavor';
 import { BankScreen } from './screens/BankScreen';
 import { BookScreen, PettyScreen } from './screens/LedgerScreen';
 import { PettyListScreen } from './screens/PettyListScreen';
@@ -249,6 +250,7 @@ export default function App() {
               options={{ headerShown: false }}
               initialParams={{ ended: activation === 'ended' }}
             />
+            {DeveloperScreen ? <Stack.Screen name="Developer" component={DeveloperScreen} options={{ title: 'Developer' }} /> : null}
             <Stack.Screen name="Books" component={BooksScreen} options={{ title: 'Books' }} />
             <Stack.Screen name="PettyList" component={PettyListScreen} options={{ title: 'Wallet' }} />
             <Stack.Screen name="Parties" component={PartiesScreen} />

@@ -72,6 +72,17 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// Private signing key, kept outside the project because the GitHub repo is public.
+def signingDir = new File(System.getProperty("user.home"), "Documents/Spendox-keys")
+def signingFile = new File(signingDir, "signing.properties")
+def signing = new Properties()
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+gradle.taskGraph.whenReady { graph ->
+    if (!signingFile.exists() && graph.allTasks.any { it.project == project && it.name in ["assembleRelease", "bundleRelease", "packageRelease"] }) {
+        throw new GradleException("Signing key missing: put your copy of the folder back at ${signingDir}")
+    }
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -92,15 +103,21 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (signingFile.exists()) {
+                storeFile new File(signingDir, signing["storeFile"])
+                storePassword signing["password"]
+                keyAlias signing["keyAlias"]
+                keyPassword signing["password"]
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }

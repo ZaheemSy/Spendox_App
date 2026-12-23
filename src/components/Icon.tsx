@@ -1,6 +1,9 @@
 import React from 'react';
 import {
   AlarmClock,
+  ClipboardPaste,
+  Copy,
+  KeyRound,
   CircleX,
   EllipsisVertical,
   CornerDownRight,
@@ -123,6 +126,9 @@ const ICONS: Record<string, LucideIcon> = {
   'bell-off': BellOff,
   'bell-ring': BellRing,
   'alarm-clock': AlarmClock,
+  'clipboard-paste': ClipboardPaste,
+  copy: Copy,
+  key: KeyRound,
   clock: Clock,
   repeat: Repeat,
   'book-open': BookOpen,
