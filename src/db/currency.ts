@@ -41,3 +41,29 @@ export function sumByCurrency<T extends { currency: string }>(items: T[], main: 
   if (!map.size) map.set(main, 0);
   return mainFirst([...map].map(([currency, sum]) => ({ currency, amount: sum })), main);
 }
+
+export interface CurrencyMoney {
+  currency: string;
+  balance: number;
+  added: number;
+  spent: number;
+  /** Wallets: cash taken out that was not spent. */
+  removed: number;
+}
+
+/** Balance, added and spent of books / wallets, one per currency (app's first, never empty, never added together). */
+export function moneyByCurrency(
+  items: { currency: string; balance: number; totalIn: number; totalOut: number; removed?: number }[],
+  main: string,
+): CurrencyMoney[] {
+  return sumByCurrency(items, main, x => x.balance).map(({ currency, amount }) => {
+    const own = items.filter(x => x.currency === currency);
+    return {
+      currency,
+      balance: amount,
+      added: own.reduce((n, x) => n + x.totalIn, 0),
+      spent: own.reduce((n, x) => n + x.totalOut, 0),
+      removed: own.reduce((n, x) => n + (x.removed ?? 0), 0),
+    };
+  });
+}

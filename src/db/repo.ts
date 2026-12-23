@@ -122,6 +122,8 @@ export interface Bank {
   name: string;
   /** One total per currency of the books, the app's currency first. Never empty. */
   balances: CurrencyAmount[];
+  /** Added / spent of the books, one per currency, same order as `balances`. */
+  totals: CurrencyTotals[];
   /** The first of `balances`. */
   balance: number;
 }
@@ -238,12 +240,21 @@ export async function getBank(id = MAIN_BANK_ID): Promise<Bank> {
   const acc = await one('SELECT * FROM bank_accounts WHERE id = ?', [id]);
   const rows = await query(
     `SELECT ${BOOK_CURRENCY} AS currency,
-       (SELECT ${signed('e.')} FROM entries e WHERE e.ledger_kind = 'book' AND e.ledger_id = b.id) AS s
-     FROM books b WHERE b.account_id = ?`,
+       COALESCE(SUM(CASE WHEN e.type = 'in' THEN e.amount END), 0) AS t_in,
+       COALESCE(SUM(CASE WHEN e.type = 'out' THEN e.amount END), 0) AS t_out,
+       COUNT(e.id) AS cnt
+     FROM books b LEFT JOIN entries e ON e.ledger_kind = 'book' AND e.ledger_id = b.id
+     WHERE b.account_id = ? GROUP BY b.id`,
     [id],
   );
-  const balances = sumByCurrency(rows as { currency: string; s: number }[], await getCurrency(), r => Number(r.s));
-  return { id, name: acc?.name ?? 'Main account', balances, balance: balances[0].amount };
+  const books = rows.map(r => ({ currency: String(r.currency), totalIn: Number(r.t_in), totalOut: Number(r.t_out), count: Number(r.cnt) }));
+  const balances = sumByCurrency(books, await getCurrency(), b => b.totalIn - b.totalOut);
+  const totals = balances.map(({ currency }) => {
+    const own = books.filter(b => b.currency === currency);
+    const sum = (f: (b: CurrencyTotals) => number) => own.reduce((n, b) => n + f(b), 0);
+    return { currency, totalIn: sum(b => b.totalIn), totalOut: sum(b => b.totalOut), count: sum(b => b.count) };
+  });
+  return { id, name: acc?.name ?? 'Main account', balances, totals, balance: balances[0].amount };
 }
 
 export async function renameBank(name: string): Promise<void> {
@@ -1534,6 +1545,9 @@ export async function listEntriesFor(field: 'person_id' | 'firm_id', id: string)
 
 // ---------- Charts ----------
 
+/** Charts of one tab of the Bank page only. */
+export type ChartScope = 'books' | 'wallets';
+
 /** An entry counted in Charts, with its signed amount (a wallet return is negative: it takes off its spend). */
 export interface ChartEntry extends Entry {
   value: number;
@@ -1546,10 +1560,26 @@ export interface ChartEntry extends Entry {
  *    wallet) + wallet spends, minus money returned on them;
  *  - cash in = book cash ins (not the linked "Wallet" lines of cash removed from a book's wallet).
  * Wallet cash added / removed and the bank are never counted.
+ *
+ * With a `scope` (arrows on the Bank page) it adds up to the Added / Spent of that page instead:
+ *  - 'books' = every book entry, "Wallet" lines included (not what is spent from the books' wallets);
+ *  - 'wallets' = independent wallets only: cash added, or spends minus returns.
  */
-export async function listChartEntries(type: EntryType, range: { from?: string; to?: string } = {}): Promise<ChartEntry[]> {
+export async function listChartEntries(
+  type: EntryType,
+  range: { from?: string; to?: string } = {},
+  scope?: ChartScope,
+): Promise<ChartEntry[]> {
   const conds: string[] = [
-    type === 'out'
+    scope === 'books'
+      ? `(e.ledger_kind = 'book' AND e.type = '${type === 'in' ? 'in' : 'out'}')`
+      : scope === 'wallets'
+      ? `(e.ledger_kind = 'petty' AND p.book_id IS NULL AND ${
+          type === 'out'
+            ? "((e.type = 'out' AND e.source IS NULL) OR (e.type = 'in' AND e.source = 'return'))"
+            : "e.type = 'in' AND COALESCE(e.source, '') != 'return'"
+        })`
+      : type === 'out'
       ? `((e.ledger_kind = 'book' AND e.type = 'out' AND e.link_id IS NULL)
           OR (e.ledger_kind = 'petty' AND e.type = 'out' AND e.source IS NULL)
           OR (e.ledger_kind = 'petty' AND e.type = 'in' AND e.source = 'return'))`

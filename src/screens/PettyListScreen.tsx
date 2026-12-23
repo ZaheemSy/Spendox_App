@@ -4,7 +4,7 @@ import { Text } from '../components/AppText';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { listPrivatePetties, PrivatePetty } from '../db/repo';
-import { sumByCurrency } from '../db/currency';
+import { moneyByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import {
   Card,
@@ -19,6 +19,8 @@ import { colors, radius, shadow } from '../theme';
 import { formatMoney } from '../utils/money';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PerseHero } from '../components/PerseHero';
+import { CurrencyCards } from '../components/CurrencyCards';
+import { CurrencyMark } from '../components/CurrencyMark';
 import { AddCashModal } from './PurseScreen';
 import type { RootStackParamList } from '../navigation/types';
 
@@ -29,7 +31,6 @@ export function PettyListScreen() {
   const nav = useNavigation<Nav>();
   const currency = useStore(s => s.currency);
   const list = useLiveQuery(() => listPrivatePetties());
-  const totals = sumByCurrency(list ?? [], currency, p => p.balance);
   const [q, setQ] = useState('');
   const [addTo, setAddTo] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -39,10 +40,16 @@ export function PettyListScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <PerseHero
-          label="All wallets  ·  Left"
-          amounts={totals.map(t => formatMoney(t.amount, t.currency))}
-          sub={`${list?.length ?? 0} wallet${list?.length === 1 ? '' : 's'}, not attached to any book`}
+          label="Independent wallets"
+          title={`${list?.length ?? 0} wallet${list?.length === 1 ? '' : 's'}`}
+          sub="Not attached to any book"
         />
+        {list && list.length > 0 ? (
+          <CurrencyCards
+            cards={moneyByCurrency(list, currency).map(m => ({ ...m, scope: 'wallets' }))}
+            onOpen={c => nav.navigate('Charts', { scope: c.scope, currency: c.currency, period: 'all' })}
+          />
+        ) : null}
 
         <SectionTitle>Wallets</SectionTitle>
         {list && list.length > 1 ? (
@@ -107,26 +114,29 @@ export function PettyCard({
       onPress={onPress}
       style={({ pressed }) => [s.card, pressed && { opacity: 0.8 }]}
     >
-      <View style={s.top}>
-        <View style={s.iconBox}>
-          <Icon name="wallet" size={20} color={colors.warn} />
+      <View>
+        <CurrencyMark currency={p.currency} color={colors.warn} />
+        <View style={s.top}>
+          <View style={s.iconBox}>
+            <Icon name="wallet" size={20} color={colors.warn} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.name} numberOfLines={1}>
+              {p.name}
+            </Text>
+            <Text style={s.sub}>
+              {p.count} entr{p.count === 1 ? 'y' : 'ies'}
+            </Text>
+          </View>
+          <Icon name="chevron-right" size={20} color={colors.faint} />
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.name} numberOfLines={1}>
-            {p.name}
-          </Text>
-          <Text style={s.sub}>
-            {p.count} entr{p.count === 1 ? 'y' : 'ies'}
-          </Text>
+        {/* Same layout as a book card: labelled figures in columns */}
+        <View style={s.stats}>
+          <Stat label="Added" value={formatMoney(p.totalIn, p.currency)} color={colors.cashIn} />
+          <Stat label="Spent" value={formatMoney(p.totalOut, p.currency)} color={colors.cashOut} />
+          {p.removed > 0 ? <Stat label="Removed" value={formatMoney(p.removed, p.currency)} color={colors.bank} /> : null}
+          <Stat label="Left" value={formatMoney(p.balance, p.currency)} color={p.balance < 0 ? colors.cashOut : colors.text} />
         </View>
-        <Icon name="chevron-right" size={20} color={colors.faint} />
-      </View>
-      {/* Same layout as a book card: labelled figures in columns */}
-      <View style={s.stats}>
-        <Stat label="Added" value={formatMoney(p.totalIn, p.currency)} color={colors.cashIn} />
-        <Stat label="Spent" value={formatMoney(p.totalOut, p.currency)} color={colors.cashOut} />
-        {p.removed > 0 ? <Stat label="Removed" value={formatMoney(p.removed, p.currency)} color={colors.bank} /> : null}
-        <Stat label="Left" value={formatMoney(p.balance, p.currency)} color={p.balance < 0 ? colors.cashOut : colors.text} />
       </View>
       {onAddCash ? (
         <Pressable

@@ -6,12 +6,13 @@ import { sumByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { ChartPath, filterPath, GroupBy, groupSlices, NONE, Slice, total } from '../charts/group';
 import { Chip, Empty, Loading, Screen } from '../components/ui';
+import { CurrencyPills } from '../components/CurrencyPills';
 import { Donut } from '../components/Donut';
 import { EntryRow } from '../components/EntryRow';
 import { Icon } from '../components/Icon';
 import { SlidingTabs } from '../components/SlidingTabs';
 import { colors, radius, shadow } from '../theme';
-import { currencySign, formatMoney } from '../utils/money';
+import { formatMoney } from '../utils/money';
 import { Period, PERIODS, periodLabel, periodRange } from '../utils/period';
 import type { RootScreenProps } from '../navigation/types';
 
@@ -23,7 +24,7 @@ import type { RootScreenProps } from '../navigation/types';
  *  4. one firm or person there: the entries.
  * Firms and people are two separate lists (an entry can have both), each adding up to the full amount.
  * One currency at a time (pills when books / wallets use several): amounts are never converted or added across them.
- * Money is counted once: see listChartEntries.
+ * Money is counted once: see listChartEntries. `scope` = only the books / independent wallets (from the Bank page).
  */
 export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
   const p = route.params ?? {};
@@ -33,14 +34,17 @@ export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
   const appCurrency = useStore(s => s.currency);
   const categories = useStore(s => s.categories);
   const subs = useStore(s => s.subcategories);
-  const all = useLiveQuery(() => listChartEntries(type, periodRange(period)), [type, period]);
+  const all = useLiveQuery(() => listChartEntries(type, periodRange(period), p.scope), [type, period, p.scope]);
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: 'Charts' });
-  }, [navigation]);
+    navigation.setOptions({ title: p.scope === 'books' ? 'Books Bank' : p.scope === 'wallets' ? 'Wallets Bank' : 'Charts' });
+  }, [navigation, p.scope]);
 
   if (!all) return <Loading />;
-  const currencies = sumByCurrency(all, appCurrency, () => 0).map(c => c.currency);
+  // From the Bank page: the currency tapped stays chosen even with no entries (never jump to another one's money).
+  const picked = p.scope && p.currency ? [{ currency: p.currency, value: 0 }] : [];
+  const byCurrency = sumByCurrency([...all, ...picked], appCurrency, e => e.value);
+  const currencies = byCurrency.map(c => c.currency);
   const currency = p.currency && currencies.includes(p.currency) ? p.currency : currencies[0];
   const rows = filterPath(all.filter(e => e.currency === currency), path);
   const sum = total(rows);
@@ -98,17 +102,7 @@ export function ChartsScreen({ route, navigation }: RootScreenProps<'Charts'>) {
             ))}
           </ScrollView>
           {currencies.length > 1 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginBottom: 8 }}>
-              {currencies.map(c => (
-                <Chip
-                  key={c}
-                  label={`${currencySign(c)}  ${c}`}
-                  color={colors.bank}
-                  selected={currency === c}
-                  onPress={() => navigation.setParams({ currency: c })}
-                />
-              ))}
-            </ScrollView>
+            <CurrencyPills items={byCurrency} value={currency} onChange={c => navigation.setParams({ currency: c })} />
           ) : null}
         </>
       ) : (

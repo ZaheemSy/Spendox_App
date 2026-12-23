@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { Category, EntryType, getCurrency, getMeta, listCategories, listSubcategories, setMeta, Subcategory } from '../db/repo';
+import { Category, EntryType, getCurrency, listCategories, listSubcategories, Subcategory } from '../db/repo';
 import { updateWidget } from '../widget/updateWidget';
 import { syncReminderAlarms } from '../reminders/alarms';
 
@@ -10,10 +10,7 @@ interface AppState {
   currency: string;
   categories: Category[];
   subcategories: Subcategory[];
-  /** true = bank balance always visible (lock open). false = hidden until "show once". */
-  bankAlwaysVisible: boolean;
   reload: () => Promise<void>;
-  setBankAlwaysVisible: (v: boolean) => Promise<void>;
 }
 
 export const useStore = create<AppState>(set => ({
@@ -21,19 +18,13 @@ export const useStore = create<AppState>(set => ({
   currency: 'AED',
   categories: [],
   subcategories: [],
-  bankAlwaysVisible: false,
   reload: async () => {
-    const [currency, categories, subcategories, vis] = await Promise.all([
+    const [currency, categories, subcategories] = await Promise.all([
       getCurrency(),
       listCategories(),
       listSubcategories(),
-      getMeta('bank_always_visible'),
     ]);
-    set(s => ({ currency, categories, subcategories, bankAlwaysVisible: vis === '1', rev: s.rev + 1 }));
-  },
-  setBankAlwaysVisible: async v => {
-    set({ bankAlwaysVisible: v });
-    await setMeta('bank_always_visible', v ? '1' : '0');
+    set(s => ({ currency, categories, subcategories, rev: s.rev + 1 }));
   },
 }));
 

@@ -20,7 +20,7 @@ export function MonthCard({
   moneyIcon,
 }: {
   totals: CurrencyTotals[];
-  /** Home: a common banknote graphic in place of the currency sign. */
+  /** Home: a common banknote graphic in place of the currency sign (+ the currency code when there are several). */
   moneyIcon?: boolean;
   /** Shown with 0 when there are no totals. */
   currency: string;
@@ -41,6 +41,7 @@ export function MonthCard({
       ) : null}
       {list.map((t, i) => (
         <View key={t.currency} style={i > 0 && s.next}>
+          {moneyIcon && list.length > 1 ? <Text style={s.code}>{t.currency}</Text> : null}
           <Totals {...t} empty={empty} moneyIcon={moneyIcon} />
         </View>
       ))}
@@ -114,6 +115,18 @@ function Stat({
 const s = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, marginBottom: 12, ...shadow },
   next: { marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  code: {
+    alignSelf: 'flex-start',
+    marginBottom: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    backgroundColor: colors.bankSoft,
+    color: colors.bank,
+    fontSize: 12,
+    fontWeight: '800',
+  },
   head: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   title: { flex: 1, fontSize: 16, fontWeight: '900', color: colors.text },
   divider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: 10 },

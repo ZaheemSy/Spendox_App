@@ -59,6 +59,11 @@ export interface BooksReportData {
    * see `splitByCurrency`. Amounts are never converted or added across currencies.
    */
   currencies: string[];
+  /**
+   * One currency cut out of a bigger report (`splitByCurrency`): even with a single book / wallet left it is named, and
+   * shows a running total, not a true balance (`opening` is not known here).
+   */
+  part?: boolean;
   ledgers: LedgerInfo[];
   entries: ReportEntry[];
   /** Balance before `from` (only used when the report shows a true balance). */
@@ -103,6 +108,7 @@ export function splitByCurrency(d: BooksReportData): BooksReportData[] {
   if (d.currencies.length < 2) return [d];
   return d.currencies.map(c => ({
     ...d,
+    part: true,
     currencies: [c],
     ledgers: d.ledgers.filter(l => l.currency === c),
     entries: d.entries.filter(e => e.currency === c),
@@ -248,8 +254,8 @@ export function booksLayout(d: BooksReportData): BooksLayout {
   const anyNote = d.entries.some(e => !!e.note);
   const partyTitle =
     showFirm && showPerson ? 'Firm / Person' : showFirm ? 'Firm' : showPerson ? 'Person' : anyNote ? 'Note' : null;
-  const groupBy = o.groupBy === 'auto' ? (d.ledgers.length > 1 ? 'ledger' : 'none') : o.groupBy;
-  const balanceMode = isBalanceMode(o, d.ledgers.length) && (groupBy === 'none' || groupBy === 'ledger');
+  const groupBy = o.groupBy === 'auto' ? (d.ledgers.length > 1 || d.part ? 'ledger' : 'none') : o.groupBy;
+  const balanceMode = !d.part && isBalanceMode(o, d.ledgers.length) && (groupBy === 'none' || groupBy === 'ledger');
   return {
     categoryColumn: !oneCat ? 'both' : !oneSub ? 'sub' : null,
     partyTitle,
@@ -351,6 +357,7 @@ export function buildBooksDoc(d: BooksReportData): ReportDoc {
     const docs = parts.map(buildBooksDoc);
     return {
       ...docs[0],
+      title: reportTitle(d),
       info: filterLines(d),
       stats: undefined,
       tables: [
@@ -422,7 +429,7 @@ export function buildBooksDoc(d: BooksReportData): ReportDoc {
 
   // Entries
   let sl = 0;
-  const showLedgerInRow = d.ledgers.length > 1 && L.groupBy !== 'ledger';
+  const showLedgerInRow = (d.ledgers.length > 1 || !!d.part) && L.groupBy !== 'ledger';
   for (const g of groups(d, L.groupBy)) {
     let run = L.balanceMode ? d.opening : 0;
     const rows: DocCell[][] = [];

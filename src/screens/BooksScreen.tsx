@@ -3,17 +3,17 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { byRecent, listBooks } from '../db/repo';
-import { sumByCurrency } from '../db/currency';
+import { moneyByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { Card, Empty, matches, Screen, SearchBar } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { BookCard } from './HomeScreen';
+import { CurrencyCards } from '../components/CurrencyCards';
 import { NewBookModal } from '../components/NewBookModal';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney } from '../utils/money';
 import type { RootScreenProps } from '../navigation/types';
 
-/** Every book, most recently used first, with a floating + to add one. */
+/** Every book, most recently used first, with a floating + to add one. Totals: one swipe card per currency. */
 export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
   const currency = useStore(s => s.currency);
   const books = useLiveQuery(() => listBooks());
@@ -22,24 +22,22 @@ export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
   const [adding, setAdding] = useState(false);
   const all = byRecent(books ?? []);
   const list = all.filter(b => matches(b.name, q));
-  const balances = sumByCurrency(all, currency, b => b.balance);
 
   return (
     <View style={{ flex: 1 }}>
       <Screen>
         {all.length > 0 ? <SearchBar value={q} onChange={setQ} placeholder="Search books" /> : null}
         {all.length > 0 && !q.trim() ? (
+          <CurrencyCards
+            cards={moneyByCurrency(all, currency).map(m => ({ ...m, scope: 'books' }))}
+            onOpen={c => navigation.navigate('Charts', { scope: c.scope, currency: c.currency, period: 'all' })}
+          />
+        ) : null}
+        {all.length > 0 && !q.trim() ? (
           <View style={s.summary}>
             <Text style={s.summaryLabel}>
-              {all.length} book{all.length === 1 ? '' : 's'}  ·  total balance
+              {all.length} book{all.length === 1 ? '' : 's'}
             </Text>
-            <View style={{ alignItems: 'flex-end' }}>
-              {balances.map(b => (
-                <Text key={b.currency} style={[s.summaryAmount, b.amount < 0 && { color: colors.cashOut }]}>
-                  {formatMoney(b.amount, b.currency)}
-                </Text>
-              ))}
-            </View>
           </View>
         ) : null}
         {all.length > 0 && list.length === 0 ? (
@@ -75,14 +73,10 @@ export function BooksScreen({ navigation }: RootScreenProps<'Books'>) {
 
 const s = StyleSheet.create({
   summary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     marginBottom: 12,
     paddingHorizontal: 4,
   },
   summaryLabel: { fontSize: 14, color: colors.sub, fontWeight: '600' },
-  summaryAmount: { fontSize: 17, fontWeight: '900', color: colors.text },
   fab: {
     position: 'absolute',
     right: 20,

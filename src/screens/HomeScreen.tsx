@@ -12,7 +12,7 @@ import {
   listPrivatePetties,
   listRecentEntries,
 } from '../db/repo';
-import { sumByCurrency } from '../db/currency';
+import { moneyByCurrency, sumByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { dayStr, listReminders } from '../db/reminders';
 import { Card, Empty, Screen, SectionTitle } from '../components/ui';
@@ -25,6 +25,8 @@ import { HomeBanner2 } from '../components/HomeBanner2';
 import { HomeBanner3 } from '../components/HomeBanner3';
 import { HomeBanner4 } from '../components/HomeBanner4';
 import { BannerPartA } from '../components/HomeBannerA1';
+import { CurrencyCards } from '../components/CurrencyCards';
+import { CurrencyMark } from '../components/CurrencyMark';
 import { CardClock } from '../components/HeaderClock';
 import { NewBookModal } from '../components/NewBookModal';
 import { colors, radius, shadow } from '../theme';
@@ -40,7 +42,7 @@ const HOME_ART = require('../assets/home-hero.png');
  * Home top card design: 'uidb1' = banner with picture, 'uidb2' = Overview with two boxes (components/HomeBanner2.tsx),
  * 'uidb3' = dark table Added · Spent · Left (components/HomeBanner3.tsx), 'uidb4' = two rings (components/HomeBanner4.tsx),
  * 'uidba1' = uidb1 with All books / Independent wallets in small outlined cards (components/HomeBannerA1.tsx),
- * 'uidba2' = those two cards side by side under the banner; the banner keeps only Logs, Charts and the picture.
+ * 'uidba2' = the banner has the clock, Logs and the picture; under it one swipe card per currency (components/CurrencyCards.tsx).
  */
 export const HOME_BANNER = 'uidba2' as 'uidb1' | 'uidb2' | 'uidb3' | 'uidb4' | 'uidba1' | 'uidba2';
 
@@ -198,28 +200,16 @@ export function HomeScreen() {
         {HOME_BANNER === 'uidba2' ? null : <View style={s.bannerBtns}>{bannerButtons}</View>}
       </View>
       )}
-      {/* uidba2: All books and Independent wallets side by side, under the banner */}
-      {HOME_BANNER === 'uidba2' ? (
-        <View style={s.cardsRow}>
-          <BannerPartA
-            stacked
-            icon="book-open"
-            title="All books"
-            accent={colors.purple}
-            rows={bookRows}
-            onPress={() => nav.navigate('Books')}
-            style={{ flex: 1 }}
-          />
-          <BannerPartA
-            stacked
-            icon="wallet"
-            title="Independent wallets"
-            accent={colors.warn}
-            rows={walletRows}
-            onPress={() => nav.navigate('PettyList')}
-            style={{ flex: 1 }}
-          />
-        </View>
+
+      {/* Totals: one swipe card per currency, books first, then the independent wallets */}
+      {HOME_BANNER === 'uidba2' && books && petties ? (
+        <CurrencyCards
+          cards={[
+            ...moneyByCurrency(books, currency).map(m => ({ ...m, scope: 'books' as const })),
+            ...moneyByCurrency(petties, currency).map(m => ({ ...m, scope: 'wallets' as const })),
+          ]}
+          onOpen={c => nav.navigate('Charts', { scope: c.scope, currency: c.currency, period: 'all' })}
+        />
       ) : null}
 
       {/* Quick actions */}
@@ -464,6 +454,7 @@ export function BookCard({
       onPress={onPress}
       style={({ pressed }) => [s.book, pressed && { opacity: 0.85 }]}
     >
+      <CurrencyMark currency={b.currency} color={colors.primary} />
       <View style={s.bookTop}>
         <View style={s.iconBox}>
           <Icon name="book-open" size={20} color={colors.primary} />
@@ -561,7 +552,6 @@ const s = StyleSheet.create({
   bannerIconBtn: { marginLeft: 6, paddingLeft: 9, paddingRight: 9 },
   // uidba1: a little wider, room at the bottom so the second card clears the picture's edge
   logsWide: { alignSelf: 'stretch', justifyContent: 'center', paddingVertical: 10, marginTop: 14 },
-  cardsRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   bannerTextA: { width: '66%', paddingTop: 16, paddingBottom: 16 },
   bannerBtns: { position: 'absolute', top: 12, right: 12, flexDirection: 'row', alignItems: 'center', zIndex: 2 },
   bannerBtnText: {

@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
-import { BankActivity, getBank, listBankActivity, listBooks, listPrivatePetties, PrivatePetty } from '../db/repo';
-import { sumByCurrency } from '../db/currency';
+import { BankActivity, getBank, listBankActivity, listBooks, listPrivatePetties } from '../db/repo';
+import { moneyByCurrency } from '../db/currency';
 import { useLiveQuery, useStore } from '../store/useStore';
 import { BankCard } from '../components/BankCard';
+import { CurrencyRows } from '../components/CurrencyRows';
 import { Empty, Screen, SectionTitle } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { SlidingTabs } from '../components/SlidingTabs';
 import { colors, radius, shadow } from '../theme';
-import { formatMoney, formatPlain } from '../utils/money';
+import { formatMoney } from '../utils/money';
 import { dayKey, formatDayHeader, formatTime } from '../utils/date';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -20,7 +21,8 @@ type Tab = 'books' | 'wallets';
 /**
  * Bank tab. Books: the bank is the total of all books (cash in minus cash out), with each book's part and
  * every book entry. Wallets: the independent wallets (not part of the bank): added, spent and left.
- * The top cards show no currency sign (on purpose), the rows show their own; different currencies still get their own total.
+ * The top cards (`CurrencyRows`) have one block per currency: balance, Added, Spent, arrow to its charts; no sign, the code
+ * when there are several. The rows below show their own sign.
  */
 export function BankScreen() {
   const [tab, setTab] = useState<Tab>('books');
@@ -63,7 +65,7 @@ function BooksPart() {
 
   return (
     <>
-      {bank ? <BankCard bank={bank} /> : null}
+      {bank ? <BankCard bank={bank} onOpen={code => navigation.navigate('Charts', { scope: 'books', currency: code, period: 'all' })} /> : null}
 
       {books && books.length > 0 ? (
         <>
@@ -136,35 +138,18 @@ function WalletsPart() {
   const wallets = useLiveQuery(() => listPrivatePetties());
   if (!wallets) return null;
 
-  // One card per currency (never added together).
-  const cards = sumByCurrency(wallets, currency, w => w.balance).map(({ currency: code, amount: left }) => {
-    const own = wallets.filter(w => w.currency === code);
-    const sum = (f: (w: PrivatePetty) => number) => own.reduce((n, w) => n + f(w), 0);
-    return { code, left, added: sum(w => w.totalIn), spent: sum(w => w.totalOut), removed: sum(w => w.removed) };
-  });
+  // One block per currency (never added together).
+  const rows = moneyByCurrency(wallets, currency);
 
   return (
     <>
-      {cards.map(({ code, left, added, spent, removed }) => (
-      <View key={code} style={s.walletCard}>
+      <View style={s.walletCard}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Icon name="wallet" size={18} color={colors.yellow} />
           <Text style={s.walletLabel}>Independent wallets  ·  Left</Text>
         </View>
-        <Text style={s.walletLeft}>{formatPlain(left)}</Text>
-        <View style={{ flexDirection: 'row', marginTop: 12 }}>
-          <View style={[s.stat, { marginRight: 8 }]}>
-            <Text style={[s.statLabel, { color: colors.cashIn }]}>Total added</Text>
-            <Text style={s.statValue}>{formatPlain(added)}</Text>
-          </View>
-          <View style={s.stat}>
-            <Text style={[s.statLabel, { color: colors.cashOut }]}>Total spent</Text>
-            <Text style={s.statValue}>{formatPlain(spent)}</Text>
-          </View>
-        </View>
-        {removed > 0 ? <Text style={s.walletNote}>Removed {formatPlain(removed)}</Text> : null}
+        <CurrencyRows rows={rows} onOpen={code => navigation.navigate('Charts', { scope: 'wallets', currency: code, period: 'all' })} />
       </View>
-      ))}
       <Text style={s.hint}>Not counted in Books Bank. Wallets of a book are counted in their book.</Text>
 
       <SectionTitle>Each wallet</SectionTitle>
@@ -212,10 +197,5 @@ const s = StyleSheet.create({
   day: { fontSize: 13, fontWeight: '800', color: colors.sub, marginTop: 12, marginBottom: 8 },
   walletCard: { backgroundColor: colors.bank, borderRadius: radius.lg, padding: 20, marginBottom: 8, ...shadow },
   walletLabel: { color: '#D6E0EC', fontSize: 14, fontWeight: '700', marginLeft: 8 },
-  walletLeft: { color: '#FFFFFF', fontSize: 30, fontWeight: '900', marginTop: 8 },
-  stat: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: radius.md, padding: 10 },
-  statLabel: { fontSize: 12, fontWeight: '700' },
-  statValue: { fontSize: 15, fontWeight: '800', color: colors.text, marginTop: 2 },
-  walletNote: { color: '#D6E0EC', fontSize: 12, marginTop: 8 },
   hint: { fontSize: 12, color: colors.sub, marginBottom: 6, marginLeft: 4 },
 });

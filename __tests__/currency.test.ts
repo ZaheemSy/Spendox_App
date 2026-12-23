@@ -132,3 +132,51 @@ test('a backup from before own currencies follows the app', async () => {
   await repo.replaceAll(snap);
   expect((await repo.listBooks()).every(b => b.currency === 'AED')).toBe(true);
 });
+
+test('Bank page: added / spent per currency, and its charts add up to the same', async () => {
+  const total = (list: repo.ChartEntry[], c: string) => list.filter(e => e.currency === c).reduce((n, e) => n + e.value, 0);
+  const book = await repo.createBook('Riyal', 'SAR');
+  const wallet = await repo.createPrivatePetty('Yen', 'JPY');
+  const own = (await repo.getBook(book))!.pettyId;
+  await repo.addEntry({ kind: 'book', id: book, type: 'in', amount: 9000, categoryId: null });
+  await repo.addEntry({ kind: 'book', id: book, type: 'out', amount: 1000, categoryId: 'cat_food' });
+  await repo.addEntry({ kind: 'petty', id: own, type: 'in', amount: 2000, categoryId: null, fromMain: true });
+  await repo.addEntry({ kind: 'petty', id: own, type: 'out', amount: 500, categoryId: 'cat_food' });
+  await repo.addEntry({ kind: 'petty', id: wallet, type: 'in', amount: 4000, categoryId: null });
+  await repo.addEntry({ kind: 'petty', id: wallet, type: 'out', amount: 700, categoryId: 'cat_food' });
+
+  const bank = await repo.getBank();
+  expect(bank.totals.map(t => t.currency)).toEqual(bank.balances.map(b => b.currency));
+  expect(bank.totals.map(t => t.totalIn - t.totalOut)).toEqual(bank.balances.map(b => b.amount));
+  expect(bank.totals.find(t => t.currency === 'SAR')).toEqual({ currency: 'SAR', totalIn: 9000, totalOut: 3000, count: 3 });
+
+  for (const t of bank.totals) {
+    expect(total(await repo.listChartEntries('in', {}, 'books'), t.currency)).toBe(t.totalIn);
+    expect(total(await repo.listChartEntries('out', {}, 'books'), t.currency)).toBe(t.totalOut);
+  }
+  const [wIn, wOut] = [await repo.listChartEntries('in', {}, 'wallets'), await repo.listChartEntries('out', {}, 'wallets')];
+  expect([total(wIn, 'JPY'), total(wOut, 'JPY')]).toEqual([4000, 700]);
+  expect([total(wIn, 'SAR'), total(wOut, 'SAR')]).toEqual([0, 0]);
+  // The normal Charts still count real spending once (wallet spends, not the "Wallet" line)
+  expect(total(await repo.listChartEntries('out'), 'SAR')).toBe(1500);
+});
+
+test('mixed report: a lone wallet in its currency is named and never shows a made-up opening balance', async () => {
+  const book = await repo.createBook('Krona', 'SEK');
+  const wallet = await repo.createPrivatePetty('Franc wallet', 'CHF');
+  const picked = [{ kind: 'book' as const, id: book }, { kind: 'petty' as const, id: wallet }];
+  await repo.addEntry({ kind: 'petty', id: wallet, type: 'in', amount: 13000, categoryId: null, at: '2026-11-10T08:00:00.000Z' });
+  await repo.addEntry({ kind: 'petty', id: wallet, type: 'out', amount: 1060, categoryId: 'cat_food', at: '2026-12-10T08:00:00.000Z' });
+  await repo.addEntry({ kind: 'book', id: book, type: 'in', amount: 500, categoryId: null, at: '2026-12-10T08:00:00.000Z' });
+  const from = '2026-12-01T00:00:00.000Z';
+
+  const doc = buildBooksDoc(await loadBooksReport(defaultBooksOptions({ scope: 'pick', picked, from }), 'AED'));
+  expect(doc.title).toBe('Books & wallets report');
+  const table = doc.tables.find(t => t.heading?.includes('Franc wallet'))!;
+  expect(table.columns.map(c => c.title)).toContain('Running total');
+  expect(JSON.stringify(doc.tables)).not.toContain('Opening balance');
+
+  // Alone, it is a true balance with its real opening
+  const one = buildBooksDoc(await loadBooksReport(defaultBooksOptions({ scope: 'pick', picked: [picked[1]], from }), 'AED'));
+  expect(one.stats!.map(x => x.value)).toEqual(['130.00', '0.00', '10.60', '119.40']);
+});

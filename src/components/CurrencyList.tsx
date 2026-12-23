@@ -53,6 +53,9 @@ const HAY = new Map<string, string>([
   ),
 ]);
 
+/** Does a currency match a search: its name, code, sign or a country that uses it. */
+export const currencyMatches = (code: string, q: string) => (HAY.get(`m-${code}`) ?? norm(code)).includes(norm(q.trim()));
+
 /**
  * The currency list: the current one, quick picks, search, Countries / Currencies tabs. Used by Settings > Currency
  * and by the pop-up of a book / wallet (`CurrencyField`), which passes `followApp` for the "Same as the app" row.

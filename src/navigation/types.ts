@@ -35,6 +35,8 @@ export type RootStackParamList = {
         period?: import('../utils/period').Period;
         /** Shown one currency at a time; default the app's (or the first one used). */
         currency?: string;
+        /** Only the books / only the independent wallets (arrows on the Bank page); default everything. */
+        scope?: import('../db/repo').ChartScope;
         categoryId?: string;
         subcategoryId?: string;
         firmId?: string;

@@ -39,7 +39,7 @@ Main ideas:
 - **Bank account**: one main account (`bank_main`). It has **no money of its own**: its balance = all books' cash in − cash out
   (`getBank`). No opening balance, no Deposit / Withdraw, no setup screen (old `bank_txns` rows are kept but not counted).
   Bank tab (`BankScreen`, heading **App Bank Account**): tabs **Books Bank** (total, effect of each book, activity = book entries) · **Wallets Bank** (independent
-  wallets: total added / spent / left, each wallet). No currency signs on the top cards (on purpose), rows show their own sign; totals still one per currency. Name can be changed in Settings.
+  wallets: total added / spent / left, each wallet). Top cards (`components/CurrencyRows.tsx`): one block per currency with balance, Added, Spent, no sign (on purpose; code pill when several currencies) and an arrow → `Charts { scope: 'books' | 'wallets', currency, period: 'all' }`, whose totals equal the card's; amounts always show (no eye / lock, on purpose); the rows below show their own sign. Name can be changed in Settings.
 - **Books**: separate groups of cash in / cash out (shop, household…). Every book entry posts to the bank balance.
 - **Wallet**: cash wallets. Was "Petty cash", then "Perse"; **all UI text now says Wallet** (Home tile, screens, reports, widget,
   logs, errors). Code, file names, table names and stored keys still say `petty` / `perse` (e.g. `guardPerse`, `PurseScreen`,
@@ -162,17 +162,17 @@ Main ideas:
 ## Screens (navigation in `src/App.tsx`, params in `src/navigation/types.ts`)
 
 - Bottom tabs (custom `src/components/TabBar.tsx`, raised **+ Add** in the middle): **Home · Managers · (Add) · Bank · Settings**.
-- Home (`HomeScreen.tsx`): banner (bank balance → Bank tab, total of all wallets → Wallet list, **Logs** button, picture), tiles row 1 **Cash in · Cash out · Books · Wallet**,
+- Home (`HomeScreen.tsx`): banner (clock, day, date, **Logs** button, picture; under it `CurrencyCards`), tiles row 1 **Cash in · Cash out · Books · Wallet**,
   row 2 **Reminders** (red badge = late / due today) **· Dues · Go Dutch** (`GoDutchScreen`) **· Tasks** (`TasksScreen`, was the Dummy tile).
   Home header: logo, and on the right `HeaderClock` (pills: time · day · date, updates each minute). The Reminders / Kanks header pills were moved into the tiles. Row 1 (Cash in / Cash out open `BookCashModal`:
   no books → "Create at least one book"; else `EntryForm pickBook`: book first from `BookPicker` (10 most recent as pills +
   "All books" search list, nothing picked by default), then amount, category, sub-category, person, firm, notes),
-  This month card = `MonthCard` (all books, this month); its month pill opens `MonthsScreen` (last 5 months, From / To month
+  This month card = `MonthCard` (all books, this month; several currencies = one block each with its code); its month pill opens `MonthsScreen` (last 5 months, From / To month
   picker) → `MonthBooks` (that month's books, `booksInPeriod`) → `Book` with `month` param (entries / totals of that month only,
   "Nov 2026 ✕" pill clears it). Month helpers in `utils/month.ts` ('YYYY-MM', local time). This month card, the **one most recently used book**
   and the **one Perse money was last added to** (`byRecent` in repo), recent transactions.
   (No "Spending categories" strip, no "New book +" / "See all" links: removed on purpose.)
-- `BooksScreen` (all books, floating **+** → `BookForm`), `PettyListScreen` (all independent Perse, stack screen `PettyList`),
+- `BooksScreen` (all books, floating **+** → `BookForm`), `PettyListScreen` (all independent Perse, stack screen `PettyList`; both have `components/CurrencyCards.tsx` at the top: one card per currency with balance, Added, Spent, swiped sideways, tap → that currency's charts; Home shows the books' cards then the wallets'; these cards and each book / wallet item have their currency sign big and faded on the right, `CurrencyMark.tsx`),
   `LedgerScreen` (`Book` / `Petty`: one book or Perse with entries + by-category view), `EntryScreen` / `QuickEntryScreen`
   (both use `components/EntryForm.tsx`). EntryForm has a **Date** (today by default, any past day): new entries untouched = now, another
   day = midday (`dayToISO`); an edit that keeps the day keeps its time (`keepTime`). `updateEntry({ at })` moves the linked book / wallet
@@ -207,6 +207,8 @@ Main ideas:
   people) → one firm / person (entries). Firms and people are separate lists (an entry can have both); "No …" rows keep
   totals adding up. Data: `listChartEntries` (repo, money counted once: book "Wallet" lines skipped, wallet spends minus
   returns) + `src/charts/group.ts`. Period pills shared in `utils/period.ts`.
+  Currency pills = `components/CurrencyPills.tsx`: only currencies of the chosen period; more than 4 → an **All** pill first, opening a
+  searchable list with each one's total.
 - `Screen` (ui.tsx) adds bottom room for the keyboard and scrolls the focused field above it: the app is edge-to-edge
   (SDK 36), so Android does not resize the window. `PartyPicker` lists the firms / people already used with the entry's
   category / sub-category first (`partiesUsedWith`): restaurant names go in **Firm**, not a third category level.
